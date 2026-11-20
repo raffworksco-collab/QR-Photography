@@ -14,13 +14,14 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: "22"
+          package-manager-cache: false
       - name: Check Python and JavaScript
         run: |
           python -m py_compile start_local.py photo_store.py qrencoder.py scripts/package.py
@@ -32,7 +33,7 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Package LAN build
         run: python scripts/package.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: QR-Photography-LAN
           path: dist/QR-Photography-LAN.zip
@@ -45,7 +46,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v6
         with:
           name: QR-Photography-LAN
       - name: Publish tagged release
