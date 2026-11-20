@@ -32,12 +32,13 @@ jobs:
       - name: Prepare local AI and portrait test fixture
         shell: pwsh
         run: |
-          python -m pip install -r requirements-ai.txt
+          python -m pip install -r requirements-ai.txt playwright==1.51.0
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python setup_ai.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Invoke-WebRequest https://raw.githubusercontent.com/scikit-image/scikit-image/v0.24.0/skimage/data/astronaut.png -OutFile "$env:RUNNER_TEMP/qr-portrait.png"
           "QR_TEST_PORTRAIT=$env:RUNNER_TEMP/qr-portrait.png" >> $env:GITHUB_ENV
+          "QR_BROWSER_TEST=1" >> $env:GITHUB_ENV
           node --check gallery/manage.js
       - name: Test upload and gallery over HTTP
         run: python -m unittest discover -s tests -v

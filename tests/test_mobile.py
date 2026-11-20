@@ -1,0 +1,53 @@
+import os
+from tempfile import TemporaryDirectory
+import unittest
+
+from test_lan import gallery
+from test_operator import add
+
+
+@unittest.skipUnless(os.getenv("QR_BROWSER_TEST"), "Windows Chrome integration")
+class BrowserTests(unittest.TestCase):
+    def test_operator_and_mobile_guest(self):
+        from PIL import Image
+        from io import BytesIO
+        from threading import BoundedSemaphore
+        from photo_ai import PhotoAI
+        from setup_ai import MODEL
+        from playwright.sync_api import sync_playwright
+        with TemporaryDirectory() as folder, gallery(folder) as server, sync_playwright() as p:
+            source = os.environ["QR_TEST_PORTRAIT"]
+            with Image.open(source) as img:
+                jpg = BytesIO()
+                img.convert("RGB").save(jpg, "JPEG")
+            add(server.photos, jpg.getvalue())
+            server.ai = PhotoAI(server.photos, MODEL)
+            server.selfie_slot = BoundedSemaphore(1)
+            server.ai.index_one()
+            browser = p.chromium.launch(channel="chrome")
+            try:
+                mobile = browser.new_page(viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
+                mobile.goto(server.origin + "/?via=qr")
+                mobile.get_by_text("Cari dengan selfie",exact=True).click()
+                mobile.locator("#selfie").set_input_files(source)
+                mobile.locator("#match").click()
+                mobile.get_by_text("1 kemungkinan padanan.").wait_for(state="attached")
+                self.assertTrue(mobile.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+                mobile.locator("[data-preview]").first.click()
+                with mobile.expect_download() as dl:
+                    mobile.locator("#download-link").click()
+                self.assertEqual(dl.value.suggested_filename, "UTHM-00001.jpg")
+
+                admin = browser.new_page()
+                admin.goto(server.origin + "/admin.html")
+                admin.locator("#manage-list input").check()
+                admin.get_by_text("Edit metadata pilihan").click()
+                admin.locator("#edit-prefix").fill("TEST")
+                admin.on("dialog",lambda d:d.accept())
+                admin.locator("[data-action=edit]").click()
+                admin.get_by_text("TEST-00001",exact=False).wait_for()
+                admin.locator("#manage-list input").check()
+                admin.locator("[data-action=delete]").click()
+                admin.get_by_text("Halaman 1 · 0 gambar").wait_for()
+            finally:
+                browser.close()
