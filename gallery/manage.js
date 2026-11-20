@@ -1,5 +1,6 @@
 (() => {
   const el = id => document.getElementById(id);
+  el("show-event-qr").onclick = () => el("operator-qr").showModal();
   const msg = el("manage-message");
   let page = 1, compareId, revision = 0;
   const selections = () => [...el("manage-list").querySelectorAll("input:checked")].map(x => Number(x.value));

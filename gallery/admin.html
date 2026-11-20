@@ -11,9 +11,10 @@
   <header class="site-header">
     <div class="shell header-inner">
       <a class="brand" href="./"><img src="./assets/mark.svg" width="36" height="36" alt="">QR Photography</a>
-      <a class="button button-outline" href="./" target="_blank" rel="noopener">Buka galeri dan kod QR</a>
+      <button class="button button-outline" id="show-event-qr">Tunjuk kod QR</button>
     </div>
   </header>
+  <dialog id="operator-qr" aria-labelledby="qr-heading"><h2 id="qr-heading">Imbas untuk buka galeri</h2><img src="./event-qr.svg" width="320" height="320" alt="Kod QR galeri tetamu"><form method="dialog"><button class="button button-dark">Tutup</button></form></dialog>
   <main class="shell find-section">
     <h1>Panel operator</h1>
     <nav aria-label="Bahagian operator"><button id="tab-upload" class="button button-dark" aria-pressed="true">Upload</button> <button id="tab-review" class="button button-outline" aria-pressed="false">Retouch &amp; Publish</button></nav>

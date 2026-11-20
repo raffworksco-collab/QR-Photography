@@ -70,6 +70,8 @@ class GalleryHandler(SimpleHTTPRequestHandler):
         if Path(self.translate_path(request.path)).name in ("admin.html", "admin.js") and not self.local_operator():
             self.send_error(403, "Admin hanya boleh dibuka pada laptop server.")
             return
+        if request.path == "/health":
+            return self.send_json({"status": "ok", "service": "qr-photography"})
         if request.path == "/event-qr.svg":
             self.send_data(self.server.event_qr, "image/svg+xml")
             return

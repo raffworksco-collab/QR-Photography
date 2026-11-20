@@ -11,6 +11,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox
 
 from start_local import GalleryHandler, GALLERY, detect_ip, qr_svg
+from event_link import start_link
 from photo_store import PhotoStore
 from photo_ai import PhotoAI
 from setup_ai import MODEL
@@ -69,6 +70,11 @@ def main():
         if selected:
             folder.set(selected)
 
+    def show_status():
+        connected = server.gateway_online
+        status.set(("Gateway tersambung" if connected else "Gateway sedang menyambung…")+"\nLAN · "+server.origin)
+        root.after(2000, show_status)
+
     def launch():
         nonlocal server
         try:
@@ -83,10 +89,13 @@ def main():
                 status.set("Memulakan galeri dan AI…")
                 root.update_idletasks()
                 server = start_gallery(path, detect_ip())
+                start_link(server)
+                show_status()
                 entry.configure(state="readonly")
                 picker.configure(state="disabled")
                 action.configure(text="Buka panel operator")
             subprocess.Popen([str(edge), "--app="+server.origin+"/admin.html"])
+            root.iconify()
             status.set("Galeri aktif · "+server.origin+"\nBiarkan aplikasi ini terbuka sepanjang event.")
         except Exception as error:
             status.set(str(error))

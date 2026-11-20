@@ -55,6 +55,11 @@ jobs:
         with:
           name: Windows-Operator
           path: dist/QRPhotography.exe
+      - name: Verify online gateway with a temporary synthetic gallery
+        if: contains(github.event.head_commit.message, '[live-gateway]')
+        env:
+          QR_LIVE_TEST: '1'
+        run: python -m unittest discover -s tests -p test_gateway.py -v
       - name: Package LAN build
         run: python scripts/package.py
       - uses: actions/upload-artifact@v6

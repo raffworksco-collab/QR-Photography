@@ -4,7 +4,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 APP_FILES = ("Start-Local.bat", "start_local.py", "photo_store.py", "qrencoder.py",
-             "Setup-AI.bat", "requirements-ai.txt", "setup_ai.py", "photo_ai.py", "SFace-LICENSE", "QR-LICENSE.txt", "BACA-DULU.txt")
+             "Setup-AI.bat", "requirements-ai.txt", "requirements-gateway.txt", "setup_ai.py", "photo_ai.py", "SFace-LICENSE", "QR-LICENSE.txt", "BACA-DULU.txt")
 
 
 def main():

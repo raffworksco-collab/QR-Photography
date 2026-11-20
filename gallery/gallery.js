@@ -1,7 +1,7 @@
 "use strict";
 
 const PAGE_SIZE = 24;
-const SAVED_KEY = "qr-photography:lan-pilot";
+const SAVED_KEY = location.pathname.startsWith("/e/") ? "qr-photography:"+location.pathname.split("/")[2] : "qr-photography:lan-pilot";
 const numberFormat = new Intl.NumberFormat("en-MY");
 const zones = { pentas: "Pentas", lobi: "Lobi", laman: "Laman", dewan: "Dewan" };
 const sessions = { pagi: "Sesi pagi", petang: "Sesi petang" };

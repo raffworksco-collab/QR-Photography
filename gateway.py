@@ -1,0 +1,116 @@
+"""Public event relay. Only guest operations are dispatched to event hosts."""
+import asyncio
+import hashlib
+import json
+import os
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from aiohttp import web, WSMsgType
+
+ROOT = Path(__file__).resolve().parent / "gallery"
+HOSTS = {}
+TRANSFER = asyncio.Semaphore(2)
+MAX_REPLY = 45 * 1024 * 1024
+STATIC = {"": "index.html", "index.html":"index.html", "styles.css":"styles.css", "gallery.js":"gallery.js"}
+MEDIA = re.compile(r"media/[0-9]{1,12}/(?:thumb|preview|original)\.jpg")
+
+
+@dataclass
+class Host:
+    socket: web.WebSocketResponse
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    reply: object = None
+
+
+async def health(req):
+    event = req.match_info.get("event") or req.query.get("event")
+    online = event in HOSTS if event else bool(HOSTS)
+    return web.json_response({"gateway":"online","gallery":"online" if online else "offline"},
+                             headers={"Cache-Control":"no-store"})
+
+
+async def connect(req):
+    secret = req.headers.get("Authorization","").removeprefix("Bearer ")
+    if not re.fullmatch("[0-9a-f]{64}",secret):
+        raise web.HTTPUnauthorized()
+    event = hashlib.sha256(secret.encode()).hexdigest()
+    if event not in HOSTS and len(HOSTS) >= 32:
+        raise web.HTTPServiceUnavailable()
+    ws = web.WebSocketResponse(heartbeat=20,max_msg_size=MAX_REPLY+2048,compress=False)
+    await ws.prepare(req)
+    host = Host(ws)
+    previous = HOSTS.get(event)
+    HOSTS[event] = host
+    if previous:
+        await previous.socket.close()
+    try:
+        async for msg in ws:
+            if msg.type == WSMsgType.BINARY and host.reply and not host.reply.done():
+                host.reply.set_result(msg.data)
+            else:
+                break
+    finally:
+        if HOSTS.get(event) is host:
+            HOSTS.pop(event)
+        if host.reply and not host.reply.done():
+            host.reply.set_exception(ConnectionError())
+        await ws.close()
+    return ws
+
+
+async def gallery(req):
+    event, path = req.match_info["event"], req.match_info["path"]
+    host = HOSTS.get(event)
+    if not host:
+        return web.Response(status=503,text="Galeri sedang offline. Cuba semula apabila laptop event tersambung.",
+                            headers={"Cache-Control":"no-store","Retry-After":"10"})
+    if req.method == "GET":
+        if path in STATIC:
+            return web.FileResponse(ROOT / STATIC[path])
+        if re.fullmatch(r"assets/[\w.-]+",path) and (ROOT/path).is_file():
+            return web.FileResponse(ROOT/path)
+        if path not in ("api/photos","event-qr.svg") and not MEDIA.fullmatch(path):
+            raise web.HTTPNotFound()
+    elif not (req.method=="POST" and path=="api/selfie" and req.content_type=="image/jpeg"):
+        raise web.HTTPNotFound()
+    body = await req.read()
+    query = req.query_string if path=="api/photos" else ""
+    try:
+        async with asyncio.timeout(100), TRANSFER, host.lock:
+            if HOSTS.get(event) is not host:
+                raise ConnectionError()
+            host.reply = asyncio.get_running_loop().create_future()
+            try:
+                await host.socket.send_str(json.dumps({"path":path,"query":query}))
+                if path=="api/selfie":
+                    await host.socket.send_bytes(body)
+                raw = await asyncio.wait_for(host.reply,80)
+            except BaseException:
+                await host.socket.close()
+                raise
+            finally:
+                host.reply = None
+        header, payload = raw.split(b"\n",1)
+        meta = json.loads(header)
+        mime = {"api/photos":"application/json","api/selfie":"application/json","event-qr.svg":"image/svg+xml"}.get(path,"image/jpeg")
+        headers = {"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}
+        if path.endswith("/original.jpg") and re.fullmatch(r'[A-Z0-9-]+\.jpg',meta.get("filename","")):
+            headers["Content-Disposition"] = 'attachment; filename="'+meta["filename"]+'"'
+        return web.Response(body=payload,content_type=mime,status=int(meta["status"]),headers=headers)
+    except (TimeoutError,ConnectionError,ValueError):
+        raise web.HTTPServiceUnavailable(text="Galeri belum dapat menjawab. Cuba semula.") from None
+
+
+def app():
+    service = web.Application(client_max_size=4_000_000)
+    service.router.add_get("/health", health)
+    service.router.add_get("/host", connect)
+    service.router.add_get("/e/{event:[0-9a-f]{64}}/health",health)
+    service.router.add_route("*","/e/{event:[0-9a-f]{64}}/{path:.*}",gallery)
+    return service
+
+
+if __name__=="__main__":
+    web.run_app(app(),port=int(os.environ.get("PORT",10000)),access_log=None)
