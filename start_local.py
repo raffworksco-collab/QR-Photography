@@ -77,17 +77,18 @@ class GalleryHandler(SimpleHTTPRequestHandler):
         media = re.fullmatch(r"/media/(\d{1,12})/(thumb|preview|original)\.jpg", request.path)
         if media:
             number, variant = int(media[1]), media[2]
-            photo = self.server.photos.photo_path(number, variant)
-            if photo is None or not photo.is_file():
+            item = self.server.photos.photo_media(number, variant)
+            if item is None or not item[0].is_file():
                 self.send_error(404)
                 return
+            photo, code = item
             with photo.open("rb") as handle:
                 self.send_response(200)
                 self.send_header("Content-Type", "image/jpeg")
                 self.send_header("Content-Length", str(photo.stat().st_size))
                 self.send_header("Cache-Control", "private, max-age=3600")
                 if variant == "original":
-                    self.send_header("Content-Disposition", f'attachment; filename="KON-{number:05}.jpg"')
+                    self.send_header("Content-Disposition", f'attachment; filename="{code}.jpg"')
                 self.end_headers()
                 shutil.copyfileobj(handle, self.wfile)
             return
@@ -119,9 +120,10 @@ class GalleryHandler(SimpleHTTPRequestHandler):
             variants = {name: data[name].get_payload(decode=True) for name in VARIANTS}
             if len(variants["original"]) > 40 * 1024 * 1024:
                 raise ValueError("Had JPG asal ialah 40 MB.")
-            number, duplicate = self.server.photos.import_photo(
+            code, duplicate = self.server.photos.import_photo(
                 variants, data["session"].get_content().strip(), data["zone"].get_content().strip(),
                 data["fallback"].get_content().strip(),
+                data["prefix"].get_content() if "prefix" in data else "KON",
             )
         except (KeyError, ValueError, TypeError) as error:
             self.send_json({"error": str(error) if isinstance(error, ValueError) else "Data batch tidak lengkap."}, 400)
@@ -130,7 +132,7 @@ class GalleryHandler(SimpleHTTPRequestHandler):
             self.send_json({"error": "Storan gagal. Semak ruang disk dan cuba semula."}, 503)
             return
 
-        self.send_json({"code": f"KON-{number:05}", "duplicate": duplicate}, 200 if duplicate else 201)
+        self.send_json({"code": code, "duplicate": duplicate}, 200 if duplicate else 201)
 
 
 def main():

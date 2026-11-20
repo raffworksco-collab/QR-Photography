@@ -9,10 +9,6 @@ let pagePhotos = new Map();
 let renderVersion = 0;
 let renderPending = false;
 
-function photoCode(number) {
-  return `KON-${String(number).padStart(5, "0")}`;
-}
-
 function formatTime(minutes) {
   const hour = String(Math.floor(minutes / 60)).padStart(2, "0");
   const minute = String(minutes % 60).padStart(2, "0");
@@ -76,7 +72,7 @@ function renderTimeOptions() {
 }
 
 function layoutCard(photo) {
-  const code = photoCode(photo.number);
+  const code = photo.code;
   const saved = state.saved.has(photo.number);
   return `
     <article class="photo-card">
@@ -184,7 +180,7 @@ function applySearch() {
 function showPreview(number) {
   const photo = pagePhotos.get(number);
   if (!photo) return;
-  const code = photoCode(number);
+  const code = photo.code;
   const imagePath = `./media/${number}/preview.jpg`;
 
   elements.previewImage.src = imagePath;
@@ -307,3 +303,8 @@ get("copy-qr").addEventListener("click", async () => {
 
 renderTimeOptions();
 render();
+
+get("filter-toggle").addEventListener("click", (event) => {
+  const button = event.currentTarget;
+  button.setAttribute("aria-expanded", String(button.getAttribute("aria-expanded") === "false"));
+});

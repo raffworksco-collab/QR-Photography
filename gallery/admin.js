@@ -141,7 +141,7 @@ form.addEventListener("submit", (event) => {
   event.preventDefault();
   if (!selectedFiles.length) return;
   const data = new FormData(form);
-  const metadata = Object.fromEntries(["session", "zone", "fallback"].map((name) => [name, data.get(name)]));
+  const metadata = Object.fromEntries(["session", "zone", "fallback", "prefix"].map((name) => [name, data.get(name)]));
   entries = selectedFiles.map((file) => ({
     file, metadata, path: file.webkitRelativePath || file.name,
     status: "waiting", row: document.createElement("li")

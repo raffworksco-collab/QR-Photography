@@ -11,6 +11,11 @@ PAGE_SIZE = 24
 SESSIONS = {"pagi", "petang"}
 ZONES = {"pentas", "lobi", "laman", "dewan"}
 VARIANTS = ("thumb", "preview", "original")
+PREFIX_PATTERN = r"[A-Z][A-Z0-9]{0,11}"
+
+
+def format_code(prefix, sequence):
+    return f"{prefix}-{sequence:05}"
 
 
 def capture_datetime(jpeg):
@@ -81,10 +86,21 @@ class PhotoStore:
                 CREATE INDEX IF NOT EXISTS photos_filters ON photos(session, zone, minutes);
             """)
 
+            db.execute("BEGIN IMMEDIATE")
+            columns = {row[1] for row in db.execute("PRAGMA table_info(photos)")}
+            if "prefix" not in columns:
+                db.execute("ALTER TABLE photos ADD COLUMN prefix TEXT NOT NULL DEFAULT 'KON'")
+                db.execute("ALTER TABLE photos ADD COLUMN sequence INTEGER NOT NULL DEFAULT 0")
+                db.execute("UPDATE photos SET sequence = id")
+            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS photos_code ON photos(prefix, sequence)")
+
     def connect(self):
         return sqlite3.connect(self.database, timeout=20)
 
-    def import_photo(self, variants, session, zone, fallback):
+    def import_photo(self, variants, session, zone, fallback, prefix="KON"):
+        prefix = prefix.strip().upper()
+        if not re.fullmatch(PREFIX_PATTERN, prefix, re.ASCII):
+            raise ValueError("Kod utama mesti bermula dengan huruf A–Z dan mengandungi maksimum 12 huruf atau angka.")
         if session not in SESSIONS or zone not in ZONES:
             raise ValueError("Sesi atau zon tidak sah.")
         if any(not (image.startswith(b"\xff\xd8\xff") and image.endswith(b"\xff\xd9"))
@@ -94,9 +110,9 @@ class PhotoStore:
         digest = sha256(original).hexdigest()
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            existing = db.execute("SELECT id FROM photos WHERE digest = ?", (digest,)).fetchone()
+            existing = db.execute("SELECT prefix, sequence FROM photos WHERE digest = ?", (digest,)).fetchone()
             if existing:
-                return existing[0], True
+                return format_code(*existing), True
 
             timestamp = capture_datetime(original)
             if timestamp is None:
@@ -111,18 +127,28 @@ class PhotoStore:
                 temporary = folder / f"{name}.tmp"
                 temporary.write_bytes(image)
                 temporary.replace(folder / f"{name}.jpg")
-            result = db.execute(
-                "INSERT INTO photos(digest, captured, minutes, session, zone) VALUES (?, ?, ?, ?, ?)",
-                (digest, timestamp.isoformat(), timestamp.hour * 60 + timestamp.minute, session, zone),
+            sequence = db.execute(
+                "SELECT COALESCE(MAX(sequence), 0) + 1 FROM photos WHERE prefix = ?", (prefix,)
+            ).fetchone()[0]
+            db.execute(
+                "INSERT INTO photos(digest, captured, minutes, session, zone, prefix, sequence) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (digest, timestamp.isoformat(), timestamp.hour * 60 + timestamp.minute,
+                 session, zone, prefix, sequence),
             )
-            return result.lastrowid, False
+            return format_code(prefix, sequence), False
 
     def search(self, params):
-        match = re.fullmatch(r"(?:KON[-_\s]*)?(\d{1,12})", params.get("q", "").strip(), re.I)
+        query = params.get("q", "").strip().upper()
         conditions, values = [], []
-        if params.get("q"):
-            conditions.append("id = ?")
-            values.append(int(match[1]) if match else 0)
+        if query:
+            match = re.fullmatch(rf"(?:({PREFIX_PATTERN})[-_\s]+)?([0-9]{{1,12}})", query)
+            match = match or re.fullmatch(r"(KON)([0-9]{1,12})", query)
+            conditions.append("sequence = ?")
+            values.append(int(match[2]) if match else 0)
+            if match and match[1]:
+                conditions.append("prefix = ?")
+                values.append(match[1])
         for field in ("session", "zone"):
             if params.get(field):
                 conditions.append(f"{field} = ?")
@@ -144,14 +170,14 @@ class PhotoStore:
             page = int(requested) if requested.isdecimal() and len(requested) <= 9 else 1
             page = min(max(1, page), max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE))
             rows = db.execute(
-                "SELECT id, minutes, session, zone FROM photos" + where
+                "SELECT id, minutes, session, zone, prefix, sequence FROM photos" + where
                 + f" ORDER BY captured {direction}, id {direction} LIMIT ? OFFSET ?",
                 (*values, PAGE_SIZE, (page - 1) * PAGE_SIZE),
             )
-            photos = [dict(zip(columns, row)) for row in rows]
+            photos = [dict(zip(columns, row[:4]), code=format_code(*row[4:])) for row in rows]
         return {"total": total, "page": page, "photos": photos}
 
-    def photo_path(self, number, variant):
+    def photo_media(self, number, variant):
         with closing(self.connect()) as db, db:
-            row = db.execute("SELECT digest FROM photos WHERE id = ?", (number,)).fetchone()
-        return self.files / row[0] / f"{variant}.jpg" if row else None
+            row = db.execute("SELECT digest, prefix, sequence FROM photos WHERE id = ?", (number,)).fetchone()
+        return (self.files / row[0] / f"{variant}.jpg", format_code(*row[1:])) if row else None

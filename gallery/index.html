@@ -62,12 +62,16 @@
           <label for="search-input">Kod foto</label>
           <div class="search-control">
             <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
-            <input id="search-input" name="kod" type="search" placeholder="Cth. KON-00001" maxlength="32" autocapitalize="characters" spellcheck="false" enterkeyhint="search">
+            <input id="search-input" name="kod" type="search" placeholder="Cth. UTHM-00001" maxlength="32" autocapitalize="characters" spellcheck="false" enterkeyhint="search">
             <button class="button button-dark search-button" type="submit">Cari</button>
           </div>
           
         </div>
-        <div class="filters">
+        <button class="button button-outline mobile-filter-toggle" id="filter-toggle" type="button"
+          aria-expanded="false" aria-controls="gallery-filters">
+          Tapis <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+        </button>
+        <div class="filters gallery-filters" id="gallery-filters">
           <div class="filter-control">
             <label for="session">Sesi</label>
             <div class="select-wrap">

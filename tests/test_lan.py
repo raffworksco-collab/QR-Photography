@@ -4,6 +4,7 @@ from functools import partial
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 import json
+import sqlite3
 from pathlib import Path
 import struct
 from tempfile import TemporaryDirectory
@@ -61,12 +62,13 @@ class LanTests(unittest.TestCase):
         finally:
             conn.close()
 
-    def upload(self, server, original, fallback="", origin=None):
+    def upload(self, server, original, fallback="", origin=None, prefix=None):
         boundary = "qr-ci-fixture"
         parts = []
         for name, value in (
             ("session", b"pagi"), ("zone", b"pentas"), ("fallback", fallback.encode()),
-            ("original", original), ("thumb", JPEG), ("preview", JPEG)
+            ("original", original), ("thumb", JPEG), ("preview", JPEG),
+            *((("prefix", prefix.encode()),) if prefix is not None else ()),
         ):
             disposition = f'Content-Disposition: form-data; name="{name}"'
             if name in ("original", "thumb", "preview"):
@@ -96,7 +98,7 @@ class LanTests(unittest.TestCase):
                 self.assertEqual(self.upload(server, original), (200, {"code": "KON-00001", "duplicate": True}))
                 _, body, _ = self.request(server, "GET", "/api/photos?q=KON-00001&session=pagi&zone=pentas&hour=9")
                 self.assertEqual(json.loads(body)["photos"], [
-                    {"number": 1, "minutes": 547, "session": "pagi", "zone": "pentas"}
+                    {"number": 1, "minutes": 547, "session": "pagi", "zone": "pentas", "code": "KON-00001"}
                 ])
                 status, body, headers = self.request(server, "GET", "/media/1/original.jpg")
                 self.assertEqual(status, 200)
@@ -122,3 +124,40 @@ class LanTests(unittest.TestCase):
             _, body, _ = self.request(server, "GET", "/api/photos?hour=14&page=2")
             result = json.loads(body)
             self.assertEqual((result["total"], result["page"], len(result["photos"])), (26, 2, 2))
+
+    def test_code_sequence_and_legacy_migration(self):
+        with TemporaryDirectory() as directory:
+            # Reproduce a database from the previous LAN build.
+            db = sqlite3.connect(Path(directory) / "gallery.sqlite")
+            try:
+                db.execute("""CREATE TABLE photos (
+                    id INTEGER PRIMARY KEY, digest TEXT NOT NULL UNIQUE, captured TEXT NOT NULL,
+                    minutes INTEGER NOT NULL, session TEXT NOT NULL, zone TEXT NOT NULL
+                )""")
+                db.execute("INSERT INTO photos VALUES (7, 'legacy', '2026-11-20T09:00', 540, 'pagi', 'pentas')")
+                db.commit()
+            finally:
+                db.close()
+
+            original = jpeg_with_capture()
+            second = original[:2] + b"\xff\xfe\x00\x03A" + original[2:]
+            third = original[:2] + b"\xff\xfe\x00\x03B" + original[2:]
+            with gallery(directory) as server:
+                _, legacy, _ = self.request(server, "GET", "/api/photos?q=KON00007")
+                self.assertEqual(json.loads(legacy)["photos"][0]["code"], "KON-00007")
+                self.assertEqual(self.upload(server, original, prefix="invalid-prefix")[0], 400)
+                self.assertEqual(self.upload(server, original, prefix="uthm"),
+                                 (201, {"code": "UTHM-00001", "duplicate": False}))
+                self.assertEqual(self.upload(server, second, prefix="UUM")[1]["code"], "UUM-00001")
+                self.assertEqual(self.upload(server, third, prefix="UTHM")[1]["code"], "UTHM-00002")
+                self.assertEqual(self.upload(server, original, prefix="UUM"),
+                                 (200, {"code": "UTHM-00001", "duplicate": True}))
+                _, results, _ = self.request(server, "GET", "/api/photos?q=uthm_00001")
+                photos = json.loads(results)["photos"]
+                self.assertEqual([photo["code"] for photo in photos], ["UTHM-00001"])
+                status, data, headers = self.request(server, "GET", f"/media/{photos[0]['number']}/original.jpg")
+                self.assertEqual((status, data), (200, original))
+                self.assertEqual(headers["Content-Disposition"], 'attachment; filename="UTHM-00001.jpg"')
+            with gallery(directory) as server:
+                fourth = original[:2] + b"\xff\xfe\x00\x03C" + original[2:]
+                self.assertEqual(self.upload(server, fourth, prefix="UTHM")[1]["code"], "UTHM-00003")
