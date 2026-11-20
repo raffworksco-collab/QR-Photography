@@ -57,6 +57,17 @@
         <h2 id="find-title">Cari foto anda</h2>
         <p>Gunakan kod foto atau tapis ikut sesi, zon dan waktu anda bergambar.</p>
       </div>
+      <section class="selfie-panel" aria-label="Cari dengan selfie">
+        <button class="button button-dark" id="camera">Ambil selfie untuk cari foto</button>
+        <input type="file" accept="image/*" capture="user" id="selfie" hidden>
+        <video id="camera-view" playsinline muted autoplay hidden style="width:100%;max-height:45vh;transform:scaleX(-1)"></video>
+        <button class="button button-dark" id="snap" hidden>Ambil gambar</button>
+        <img id="self-preview" alt="Pratonton selfie" hidden style="max-width:100%;max-height:40vh">
+        <button class="button button-dark" id="match" hidden>Cari foto saya</button>
+        <button class="button button-outline" id="cancel-selfie" hidden>Batal</button>
+        <button class="button button-outline" id="clear-match" hidden>Tunjuk semua foto</button>
+        <p id="match-status" role="status">Selfie digunakan sementara untuk carian.</p>
+      </section>
       <form class="find-panel" id="find-form" role="search" aria-label="Carian foto acara">
         <div class="search-area">
           <label for="search-input">Kod foto</label>
@@ -101,11 +112,7 @@
           </div>
         </div>
       </form>
-      <details class="selfie-panel"><summary>Cari dengan selfie</summary>
-        <p>Pilih selfie sendiri dengan satu wajah jelas. Laptop acara memproses selfie sementara untuk mencari kemungkinan padanan.</p>
-        <input type="file" accept="image/*" id="selfie" aria-label="Pilih selfie"><button class="button button-dark" id="match">Cari foto saya</button>
-        <button class="button button-outline" id="clear-match" hidden>Tunjuk semua foto</button><p id="match-status" role="status"></p>
-      </details>
+
     </section>
 
     <section class="gallery-section" id="galeri" aria-labelledby="gallery-title">

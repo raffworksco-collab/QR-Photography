@@ -63,5 +63,16 @@
     await post({action,ids:[compareId]}); el("compare").close();await refresh();
   });
   el("close-compare").onclick = () => el("compare").close();
+  for (const [id, review] of [["tab-upload",false],["tab-review",true]]) {
+    el(id).onclick = () => {
+      el("manage").hidden = !review;
+      el("upload-panel").hidden = review;
+      for (const tab of ["tab-upload","tab-review"]) {
+        el(tab).setAttribute("aria-pressed",String(tab === id));
+        el(tab).className = "button " + (tab === id ? "button-dark" : "button-outline");
+      }
+      if (review) safely(refresh)();
+    };
+  }
   window.addEventListener("batch-done",safely(refresh)); safely(refresh)();
 })();

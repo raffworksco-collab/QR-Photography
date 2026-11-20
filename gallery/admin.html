@@ -15,7 +15,9 @@
     </div>
   </header>
   <main class="shell find-section">
-    <h1>Upload gambar event</h1>
+    <h1>Panel operator</h1>
+    <nav aria-label="Bahagian operator"><button id="tab-upload" class="button button-dark" aria-pressed="true">Upload</button> <button id="tab-review" class="button button-outline" aria-pressed="false">Retouch &amp; Publish</button></nav>
+    <div id="upload-panel">
     <p>Upload satu JPG atau pilih folder induk untuk import banyak gambar sekali gus.</p>
     <form class="find-panel admin-form" id="batch">
       <div class="admin-fields">
@@ -68,7 +70,7 @@
       <progress id="batch-progress" aria-label="Progress upload" value="0" max="1" hidden></progress>
       <ol id="batch-list" class="batch-list"></ol>
     </section>
-    <section class="gallery-section" id="manage">
+    </div><section class="gallery-section" id="manage" hidden>
       <h2>Urus galeri</h2>
       <div class="manage-controls">
         <input id="mq" type="search" placeholder="Cari kod foto" aria-label="Kod foto">

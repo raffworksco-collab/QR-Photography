@@ -317,8 +317,69 @@ get("filter-toggle").addEventListener("click", (event) => {
   button.setAttribute("aria-expanded", String(button.getAttribute("aria-expanded") === "false"));
 });
 
+let selfieBlob, selfieUrl, cameraRequest = 0;
+const video = get("camera-view");
+function stopCamera() {
+  video.srcObject?.getTracks().forEach(track => track.stop());
+  video.srcObject = null;
+  video.hidden = get("snap").hidden = true;
+}
+function clearSelfie() {
+  cameraRequest++;
+  stopCamera();
+  if (selfieUrl) URL.revokeObjectURL(selfieUrl);
+  selfieUrl = selfieBlob = null;
+  get("self-preview").removeAttribute("src");
+  get("self-preview").hidden = get("match").hidden = get("cancel-selfie").hidden = true;
+  get("selfie").value = "";
+  get("camera").textContent = "Ambil selfie untuk cari foto";
+}
+function previewSelfie(blob) {
+  stopCamera();
+  selfieBlob = blob;
+  selfieUrl = URL.createObjectURL(blob);
+  get("self-preview").src = selfieUrl;
+  get("self-preview").hidden = get("match").hidden = get("cancel-selfie").hidden = false;
+  get("camera").textContent = "Ambil semula";
+}
+get("camera").onclick = async () => {
+  clearSelfie();
+  const request = cameraRequest;
+  if (!navigator.mediaDevices?.getUserMedia) {get("selfie").click(); return;}
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:"user"},audio:false});
+    if (request !== cameraRequest) {stream.getTracks().forEach(track => track.stop()); return;}
+    video.srcObject = stream; video.hidden = false;
+    await video.play();
+    get("snap").hidden = get("cancel-selfie").hidden = false;
+  } catch {
+    if (request !== cameraRequest) return;
+    stopCamera();
+    get("match-status").textContent = "Kamera browser tak tersedia. Tekan untuk buka kamera telefon.";
+    get("camera").hidden = true;
+    get("selfie").hidden = false;
+  }
+};
+get("snap").onclick = () => {
+  if (!video.videoWidth) return;
+  const canvas = document.createElement("canvas");
+  canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+  canvas.getContext("2d").drawImage(video,0,0);
+  const request = cameraRequest;
+  canvas.toBlob(blob => {if (blob && request === cameraRequest) previewSelfie(blob);},"image/jpeg",.9);
+};
+get("selfie").onchange = () => {
+  const file = get("selfie").files[0];
+  clearSelfie();
+  get("selfie").hidden = true;
+  get("camera").hidden = false;
+  if (file) previewSelfie(file);
+};
+get("cancel-selfie").onclick = clearSelfie;
+window.addEventListener("pagehide", clearSelfie);
+document.addEventListener("visibilitychange", () => {if (document.hidden && video.srcObject) clearSelfie();});
 get("match").onclick = async () => {
-  const file = get("selfie").files[0], status = get("match-status");
+  const file = selfieBlob, status = get("match-status");
   if (!file) {status.textContent = "Pilih selfie dahulu."; return;}
   get("match").disabled = true;
   status.textContent = "Sedang mencari wajah…";
@@ -339,6 +400,6 @@ get("match").onclick = async () => {
     get("clear-match").hidden = false;
     await render(); if (matchedIds.length) showResults();
   } catch(error) {status.textContent = error.message || "Selfie gagal diproses.";}
-  finally {URL.revokeObjectURL(url);get("match").disabled = false;}
+  finally {clearSelfie();URL.revokeObjectURL(url);get("match").disabled = false;}
 };
 get("clear-match").onclick = () => {resetSearch();render();};
