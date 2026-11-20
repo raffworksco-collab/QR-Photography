@@ -15,6 +15,9 @@ from urllib.parse import parse_qsl, urlsplit
 import webbrowser
 
 from photo_store import PhotoStore, VARIANTS
+from photo_ai import PhotoAI
+from setup_ai import MODEL
+from threading import BoundedSemaphore
 from qrencoder import QRCode, QRErrorCorrectLevel
 
 GALLERY = Path(__file__).resolve().parent / "gallery"
@@ -74,10 +77,20 @@ class GalleryHandler(SimpleHTTPRequestHandler):
             self.send_json(self.server.photos.search(dict(parse_qsl(request.query, keep_blank_values=True))))
             return
 
-        media = re.fullmatch(r"/media/(\d{1,12})/(thumb|preview|original)\.jpg", request.path)
+        if request.path == "/api/operator":
+            if not self.local_operator():
+                return self.send_error(403)
+            result = self.server.photos.search(dict(parse_qsl(request.query)), operator=True)
+            result["ai"] = getattr(self.server, "ai", None) is not None
+            return self.send_json(result)
+        media = re.fullmatch(r"/(?:media|operator-media)/(\d{1,12})/(thumb|preview|original)\.jpg", request.path)
         if media:
             number, variant = int(media[1]), media[2]
-            item = self.server.photos.photo_media(number, variant)
+            operator = request.path.startswith("/operator-media/")
+            if operator and not self.local_operator():
+                return self.send_error(403)
+            version = dict(parse_qsl(request.query)).get("version") if operator else None
+            item = self.server.photos.photo_media(number, variant, operator, version)
             if item is None or not item[0].is_file():
                 self.send_error(404)
                 return
@@ -86,7 +99,7 @@ class GalleryHandler(SimpleHTTPRequestHandler):
                 self.send_response(200)
                 self.send_header("Content-Type", "image/jpeg")
                 self.send_header("Content-Length", str(photo.stat().st_size))
-                self.send_header("Cache-Control", "private, max-age=3600")
+                self.send_header("Cache-Control", "private, no-store")
                 if variant == "original":
                     self.send_header("Content-Disposition", f'attachment; filename="{code}.jpg"')
                 self.end_headers()
@@ -95,7 +108,23 @@ class GalleryHandler(SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
-        if self.path != "/api/import":
+        if self.path == "/api/selfie":
+            if self.headers.get("Origin") != self.server.origin or self.headers.get("Content-Type") != "image/jpeg":
+                return self.send_error(403)
+            if not getattr(self.server, "ai", None):
+                return self.send_json({"error":"AI belum aktif di laptop operator."}, 503)
+            if not self.server.selfie_slot.acquire(blocking=False):
+                return self.send_json({"error":"Carian sedang sibuk. Cuba sebentar lagi."}, 429)
+            try:
+                length = int(self.headers.get("Content-Length",0))
+                if not 0 < length <= 4_000_000:
+                    raise ValueError("Pilih selfie sehingga 4 MB.")
+                return self.send_json(self.server.ai.search(self.rfile.read(length)))
+            except (OSError, ValueError) as exc:
+                return self.send_json({"error":str(exc)}, 400)
+            finally:
+                self.server.selfie_slot.release()
+        if self.path not in ("/api/import", "/api/manage"):
             self.send_error(404)
             return
         if (not self.local_operator() or self.headers.get("Origin") != self.server.origin
@@ -105,6 +134,18 @@ class GalleryHandler(SimpleHTTPRequestHandler):
 
         try:
             length = int(self.headers.get("Content-Length", 0))
+            if self.path == "/api/manage":
+                if not 0 < length <= 65536:
+                    raise ValueError("Pilihan terlalu besar.")
+                data = json.loads(self.rfile.read(length))
+                if not isinstance(data, dict):
+                    raise ValueError("Format tidak sah.")
+                if data.get("action") == "generate":
+                    if not getattr(self.server, "ai", None):
+                        raise ValueError("AI belum aktif. Jalankan Setup-AI.bat.")
+                    self.server.ai.retouch(int(data["number"]))
+                    return self.send_json({"ok":True})
+                return self.send_json(self.server.photos.manage(data))
             if not 0 < length <= 42 * 1024 * 1024:
                 self.send_json({"error": "Fail terlalu besar. Had JPG asal ialah 40 MB."}, 413)
                 return
@@ -124,6 +165,7 @@ class GalleryHandler(SimpleHTTPRequestHandler):
                 variants, data["session"].get_content().strip(), data["zone"].get_content().strip(),
                 data["fallback"].get_content().strip(),
                 data["prefix"].get_content() if "prefix" in data else "KON",
+                "hold" in data and data["hold"].get_content().strip()=="yes",
             )
         except (KeyError, ValueError, TypeError) as error:
             self.send_json({"error": str(error) if isinstance(error, ValueError) else "Data batch tidak lengkap."}, 400)
@@ -172,6 +214,15 @@ def main():
             server.photos = PhotoStore(data_dir)
         except (OSError, sqlite3.Error) as error:
             parser.exit(1, f"Folder data tak dapat dibuka: {error}\n")
+        server.ai = None
+        server.selfie_slot = BoundedSemaphore(1)
+        if MODEL.is_file():
+            try:
+                server.ai = PhotoAI(server.photos, MODEL)
+                server.ai.start()
+            except Exception as exc:
+                print(f"AI belum tersedia: {exc}", flush=True)
+        print("AI lokal aktif." if server.ai else "Galeri aktif. Untuk AI, jalankan Setup-AI.bat dan restart.")
         print(f"Folder data:        {data_dir}", flush=True)
         print(f"Galeri pelanggan: {url}", flush=True)
         print(f"Admin upload:     {url}admin.html", flush=True)

@@ -35,3 +35,15 @@ Jika firewall meminta izin, gunakan Private networks pada Wi-Fi dipercayai.
 Jika launcher memilih IP VPN, semak IPv4 Wi-Fi dengan ipconfig, kemudian:
     Start-Local.bat --ip 192.168.1.25 --data-dir "D:\QR-Photography-Data"
 Gantikan IP contoh dengan IPv4 laptop. Jika port 8000 digunakan, tambah --port 8001.
+
+URUS GALERI DAN AI LOKAL
+Gunakan satu folder data berasingan untuk setiap event. Indeks wajah meliputi
+semua foto live dalam folder data aktif. Selfie carian diproses dalam memori.
+Untuk AI, pasang Python 3.12 x64 dan jalankan Setup-AI.bat sekali dengan internet.
+Kemudian jalankan Start-Local.bat dengan --data-dir seperti biasa. Jika memuat
+turun Source ZIP terus dari GitHub, setup turut memuat turun model SFace.
+Rekod lama diindeks di background. Pada admin, klik Cari / muat semula untuk status.
+Untuk review sebelum publish, tanda Tahan batch sebelum import. Di Urus galeri,
+pilih Ditahan atau Ditanda culling, semak gambar dan publish pilihan.
+Semak retouch menjana perbandingan; Guna retouch memilih versi untuk tetamu.
+Padam pilihan membuang salinan galeri dan rekod; JPG sumber tidak disentuh.

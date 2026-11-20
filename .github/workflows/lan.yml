@@ -29,6 +29,16 @@ jobs:
           node --check gallery/admin.js
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --check gallery/gallery.js
+      - name: Prepare local AI and portrait test fixture
+        shell: pwsh
+        run: |
+          python -m pip install -r requirements-ai.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python setup_ai.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Invoke-WebRequest https://raw.githubusercontent.com/scikit-image/scikit-image/v0.24.0/skimage/data/astronaut.png -OutFile "$env:RUNNER_TEMP/qr-portrait.png"
+          "QR_TEST_PORTRAIT=$env:RUNNER_TEMP/qr-portrait.png" >> $env:GITHUB_ENV
+          node --check gallery/manage.js
       - name: Test upload and gallery over HTTP
         run: python -m unittest discover -s tests -v
       - name: Package LAN build

@@ -102,7 +102,7 @@ function updateSummary() {
   progress.max = Math.max(1, entries.length);
   progress.value = finished;
   summary.textContent =
-    `${finished}/${entries.length} diproses · ${counts.waiting} menunggu · ${counts.live} live · ` +
+    `${finished}/${entries.length} diproses · ${counts.waiting} menunggu · ${counts.live} baharu · ` +
     `${counts.duplicate} sudah ada · ${counts.failed} gagal`;
   retry.hidden = !counts.failed;
 }
@@ -122,7 +122,7 @@ async function runBatch(pending) {
       updateEntry(entry, "working", "Sedang diproses");
       try {
         const { code, duplicate } = await sendPhoto(entry);
-        updateEntry(entry, duplicate ? "duplicate" : "live", `${code} · ${duplicate ? "Sudah ada" : "Live"}`);
+        updateEntry(entry, duplicate ? "duplicate" : "live", `${code} · ${duplicate ? "Sudah ada" : entry.metadata.hold ? "Ditahan" : "Live"}`);
       } catch (error) {
         updateEntry(entry, "failed", error.message);
       }
@@ -130,6 +130,7 @@ async function runBatch(pending) {
   } finally {
     controls.forEach((control) => { control.disabled = false; });
     refreshSelection();
+    window.dispatchEvent(new Event("batch-done"));
   }
 }
 
@@ -141,7 +142,7 @@ form.addEventListener("submit", (event) => {
   event.preventDefault();
   if (!selectedFiles.length) return;
   const data = new FormData(form);
-  const metadata = Object.fromEntries(["session", "zone", "fallback", "prefix"].map((name) => [name, data.get(name)]));
+  const metadata = Object.fromEntries(["session", "zone", "fallback", "prefix", "hold"].map((name) => [name, data.get(name)]));
   entries = selectedFiles.map((file) => ({
     file, metadata, path: file.webkitRelativePath || file.name,
     status: "waiting", row: document.createElement("li")

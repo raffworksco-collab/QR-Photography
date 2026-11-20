@@ -57,6 +57,7 @@
             </select></div>
           </div>
         </div>
+        <label><input type="checkbox" name="hold" value="yes"> Tahan batch untuk review sebelum publish</label>
         <button class="button button-dark" id="upload" type="submit">Upload JPG</button>
         <button class="button button-outline" id="retry" type="button" hidden>Cuba semula yang gagal</button>
       </div>
@@ -67,6 +68,29 @@
       <progress id="batch-progress" aria-label="Progress upload" value="0" max="1" hidden></progress>
       <ol id="batch-list" class="batch-list"></ol>
     </section>
+    <section class="gallery-section" id="manage">
+      <h2>Urus galeri</h2>
+      <div class="manage-controls">
+        <input id="mq" type="search" placeholder="Cari kod foto" aria-label="Kod foto">
+        <select id="review" aria-label="Paparan"><option value="">Semua gambar</option><option value="held">Ditahan</option><option value="flagged">Ditanda culling</option></select>
+        <button id="reload">Cari / muat semula</button>
+      </div>
+      <p id="ai-status"></p>
+      <label><input type="checkbox" id="all-page"> Pilih semua di halaman ini</label>
+      <div id="manage-list"></div>
+      <div class="manage-controls"><button id="prev-page">Sebelum</button><span id="page-info"></span><button id="next-page">Seterusnya</button></div>
+      <details><summary>Edit metadata pilihan</summary><div class="manage-controls">
+        <label>Kod utama baharu <input id="edit-prefix" maxlength="12"></label>
+        <label>Sesi <select id="edit-session"><option value="">Kekal</option><option>pagi</option><option>petang</option></select></label>
+        <label>Zon <select id="edit-zone"><option value="">Kekal</option><option>pentas</option><option>lobi</option><option>laman</option><option>dewan</option></select></label>
+        <label>Waktu baharu <input type="datetime-local" id="edit-captured"></label>
+        <button data-action="edit">Semak perubahan</button></div></details>
+      <div class="manage-controls"><button data-action="publish">Publish pilihan</button><button data-action="hold">Tahan pilihan</button><button data-action="delete">Padam pilihan</button></div>
+      <p role="status" id="manage-message"></p>
+      <dialog id="compare"><h2>Semak retouch</h2><div class="comparison"><figure><figcaption>Asal</figcaption><img id="before" alt="Gambar asal"></figure><figure><figcaption>Retouch</figcaption><img id="after" alt="Gambar retouch"></figure></div>
+        <div class="manage-controls"><button id="use-original">Guna asal</button><button id="use-retouch">Guna retouch</button><button id="close-compare">Tutup</button></div></dialog>
+    </section>
   </main>
+  <script src="./manage.js"></script>
 </body>
 </html>

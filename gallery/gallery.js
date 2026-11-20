@@ -5,6 +5,7 @@ const SAVED_KEY = "qr-photography:lan-pilot";
 const numberFormat = new Intl.NumberFormat("en-MY");
 const zones = { pentas: "Pentas", lobi: "Lobi", laman: "Laman", dewan: "Dewan" };
 const sessions = { pagi: "Sesi pagi", petang: "Sesi petang" };
+let matchedIds = null;
 let pagePhotos = new Map();
 let renderVersion = 0;
 let renderPending = false;
@@ -102,7 +103,10 @@ async function render() {
     sort: elements.sort.value,
     page: String(state.page)
   });
-  if (state.savedOnly) params.set("saved", [...state.saved].join(","));
+  if (matchedIds !== null || state.savedOnly) {
+    const ids = matchedIds === null ? [...state.saved] : matchedIds.filter(id => !state.savedOnly || state.saved.has(id));
+    params.set("saved", ids.join(","));
+  }
 
   let result;
   try {
@@ -123,7 +127,7 @@ async function render() {
   pagePhotos = new Map(page.map((photo) => [photo.number, photo]));
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const offset = (state.page - 1) * PAGE_SIZE;
-  const filtering = Boolean(state.query || elements.session.value || elements.zone.value || elements.time.value);
+  const filtering = Boolean(matchedIds !== null || state.query || elements.session.value || elements.zone.value || elements.time.value);
 
   const cards = page.map(layoutCard).join("");
   if (elements.grid.dataset.cards !== cards) {
@@ -159,6 +163,10 @@ async function render() {
 }
 
 function resetSearch() {
+  matchedIds = null;
+  get("clear-match").hidden = true;
+  get("match-status").textContent = "";
+  get("selfie").value = "";
   state.query = "";
   state.page = 1;
   elements.form.reset();
@@ -308,3 +316,29 @@ get("filter-toggle").addEventListener("click", (event) => {
   const button = event.currentTarget;
   button.setAttribute("aria-expanded", String(button.getAttribute("aria-expanded") === "false"));
 });
+
+get("match").onclick = async () => {
+  const file = get("selfie").files[0], status = get("match-status");
+  if (!file) {status.textContent = "Pilih selfie dahulu."; return;}
+  get("match").disabled = true;
+  status.textContent = "Sedang mencari wajah…";
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image(); image.src = url; await image.decode();
+    const ratio = Math.min(1, 960 / Math.max(image.width,image.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1,Math.round(image.width*ratio));
+    canvas.height = Math.max(1,Math.round(image.height*ratio));
+    canvas.getContext("2d").drawImage(image,0,0,canvas.width,canvas.height);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve,"image/jpeg",.88));
+    const response = await fetch("./api/selfie",{method:"POST",headers:{"Content-Type":"image/jpeg"},body:blob});
+    const result = await response.json();
+    if (!response.ok) throw Error(result.error);
+    resetSearch(); state.savedOnly = false; matchedIds = result.ids;
+    status.textContent = result.ids.length + " kemungkinan padanan" + (result.pending ? " · "+result.pending+" foto masih menunggu indeks." : ".");
+    get("clear-match").hidden = false;
+    await render(); if (matchedIds.length) showResults();
+  } catch(error) {status.textContent = error.message || "Selfie gagal diproses.";}
+  finally {URL.revokeObjectURL(url);get("match").disabled = false;}
+};
+get("clear-match").onclick = () => {resetSearch();render();};

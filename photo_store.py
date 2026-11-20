@@ -4,6 +4,7 @@ from datetime import datetime
 from hashlib import sha256
 from pathlib import Path
 import re
+import shutil
 import sqlite3
 import struct
 
@@ -94,10 +95,41 @@ class PhotoStore:
                 db.execute("UPDATE photos SET sequence = id")
             db.execute("CREATE UNIQUE INDEX IF NOT EXISTS photos_code ON photos(prefix, sequence)")
 
+            for name, definition in (("visible", "INTEGER DEFAULT 1"), ("retouched", "INTEGER DEFAULT 0"),
+                                     ("analysis", "TEXT DEFAULT 'pending'"), ("flags", "TEXT DEFAULT ''")):
+                if name not in columns:
+                    db.execute(f"ALTER TABLE photos ADD COLUMN {name} {definition}")
+            db.execute("CREATE TABLE IF NOT EXISTS counters(name TEXT PRIMARY KEY, value INTEGER NOT NULL)")
+            db.execute("INSERT OR IGNORE INTO counters SELECT prefix, MAX(sequence) FROM photos GROUP BY prefix")
+            db.execute("INSERT OR IGNORE INTO counters SELECT '#id', COALESCE(MAX(id),0) FROM photos")
+            db.execute("CREATE TABLE IF NOT EXISTS faces(photo INTEGER NOT NULL, vector BLOB NOT NULL)")
+            db.execute("CREATE INDEX IF NOT EXISTS faces_photo ON faces(photo)")
+            db.execute("CREATE INDEX IF NOT EXISTS analysis_queue ON photos(analysis,id)")
+            db.execute("CREATE TABLE IF NOT EXISTS discarded(digest TEXT PRIMARY KEY)")
+        self.cleanup()
+
+    def cleanup(self):
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            for (digest,) in db.execute("SELECT digest FROM discarded").fetchall():
+                if not db.execute("SELECT 1 FROM photos WHERE digest=?", (digest,)).fetchone():
+                    folder = self.files / digest
+                    if folder.exists():
+                        try:
+                            shutil.rmtree(folder)
+                        except OSError:
+                            continue
+                db.execute("DELETE FROM discarded WHERE digest=?", (digest,))
+
+    @staticmethod
+    def allocate(db, name):
+        db.execute("INSERT INTO counters VALUES (?,1) ON CONFLICT(name) DO UPDATE SET value=value+1", (name,))
+        return db.execute("SELECT value FROM counters WHERE name=?", (name,)).fetchone()[0]
+
     def connect(self):
         return sqlite3.connect(self.database, timeout=20)
 
-    def import_photo(self, variants, session, zone, fallback, prefix="KON"):
+    def import_photo(self, variants, session, zone, fallback, prefix="KON", hold=False):
         prefix = prefix.strip().upper()
         if not re.fullmatch(PREFIX_PATTERN, prefix, re.ASCII):
             raise ValueError("Kod utama mesti bermula dengan huruf A–Z dan mengandungi maksimum 12 huruf atau angka.")
@@ -127,20 +159,24 @@ class PhotoStore:
                 temporary = folder / f"{name}.tmp"
                 temporary.write_bytes(image)
                 temporary.replace(folder / f"{name}.jpg")
-            sequence = db.execute(
-                "SELECT COALESCE(MAX(sequence), 0) + 1 FROM photos WHERE prefix = ?", (prefix,)
-            ).fetchone()[0]
+            sequence = self.allocate(db, prefix)
             db.execute(
-                "INSERT INTO photos(digest, captured, minutes, session, zone, prefix, sequence) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (digest, timestamp.isoformat(), timestamp.hour * 60 + timestamp.minute,
-                 session, zone, prefix, sequence),
+                "INSERT INTO photos(id,digest,captured,minutes,session,zone,prefix,sequence,visible) "
+                "VALUES (?,?,?,?,?,?,?,?,?)",
+                (self.allocate(db, "#id"), digest, timestamp.isoformat(), timestamp.hour * 60 + timestamp.minute,
+                 session, zone, prefix, sequence, int(not hold)),
             )
             return format_code(prefix, sequence), False
 
-    def search(self, params):
+    def search(self, params, operator=False):
         query = params.get("q", "").strip().upper()
         conditions, values = [], []
+        if not operator:
+            conditions.append("visible=1")
+        if operator and params.get("review") == "held":
+            conditions.append("visible=0")
+        if operator and params.get("review") == "flagged":
+            conditions.append("flags!=''")
         if query:
             match = re.fullmatch(rf"(?:({PREFIX_PATTERN})[-_\s]+)?([0-9]{{1,12}})", query)
             match = match or re.fullmatch(r"(KON)([0-9]{1,12})", query)
@@ -175,9 +211,66 @@ class PhotoStore:
                 (*values, PAGE_SIZE, (page - 1) * PAGE_SIZE),
             )
             photos = [dict(zip(columns, row[:4]), code=format_code(*row[4:])) for row in rows]
+            if operator:
+                for photo in photos:
+                    detail = db.execute("SELECT captured,visible,analysis,flags,retouched FROM photos WHERE id=?",
+                                        (photo["number"],)).fetchone()
+                    photo.update(zip(("captured","visible","analysis","flags","retouched"), detail))
         return {"total": total, "page": page, "photos": photos}
 
-    def photo_media(self, number, variant):
+    def photo_media(self, number, variant, operator=False, version=None):
+        with closing(self.connect()) as db:
+            row = db.execute("SELECT digest,prefix,sequence,visible,retouched FROM photos WHERE id=?", (number,)).fetchone()
+        if not row or not (operator or row[3]):
+            return None
+        edited = row[4] if version is None else version == "retouch"
+        filename = ("retouch-" if edited else "") + variant + ".jpg"
+        return self.files / row[0] / filename, format_code(row[1], row[2])
+
+    def manage(self, data):
+        ids = data.get("ids")
+        if not isinstance(ids, list) or not 1 <= len(ids) <= 250 or any(type(i) != int for i in ids):
+            raise ValueError("Pilih 1 hingga 250 gambar.")
+        action = data.get("action")
+        if action not in ("preview", "edit", "delete", "publish", "hold", "original", "retouch"):
+            raise ValueError("Tindakan tidak sah.")
+        prefix = str(data.get("prefix", "")).strip().upper()
+        session, zone, captured = (data.get(k, "") for k in ("session", "zone", "captured"))
+        if ((prefix and not re.fullmatch(PREFIX_PATTERN, prefix, re.ASCII)) or
+                (session and session not in SESSIONS) or (zone and zone not in ZONES)):
+            raise ValueError("Semak kod utama, sesi dan zon.")
+        timestamp = datetime.strptime(captured, "%Y-%m-%dT%H:%M") if captured else None
+        codes = []
         with closing(self.connect()) as db, db:
-            row = db.execute("SELECT digest, prefix, sequence FROM photos WHERE id = ?", (number,)).fetchone()
-        return (self.files / row[0] / f"{variant}.jpg", format_code(*row[1:])) if row else None
+            db.execute("BEGIN IMMEDIATE")
+            for number in sorted(set(ids)):
+                row = db.execute("SELECT prefix,sequence,digest FROM photos WHERE id=?", (number,)).fetchone()
+                if not row:
+                    raise ValueError("Pilihan berubah. Muat semula senarai.")
+                old, seq, digest = row
+                if action == "delete":
+                    db.execute("DELETE FROM faces WHERE photo=?", (number,))
+                    db.execute("DELETE FROM photos WHERE id=?", (number,))
+                    db.execute("INSERT OR IGNORE INTO discarded VALUES (?)", (digest,))
+                elif action in ("hold", "publish"):
+                    db.execute("UPDATE photos SET visible=? WHERE id=?", (int(action=="publish"), number))
+                elif action in ("retouch", "original"):
+                    if action=="retouch" and not all((self.files/digest/f"retouch-{v}.jpg").is_file() for v in VARIANTS):
+                        raise ValueError("Jana dan semak retouch dahulu.")
+                    db.execute("UPDATE photos SET retouched=? WHERE id=?", (int(action=="retouch"), number))
+                else:
+                    if prefix and prefix != old:
+                        seq = self.allocate(db, prefix)
+                    codes.append(format_code(prefix or old, seq))
+                    db.execute("UPDATE photos SET prefix=?, sequence=?, session=COALESCE(?,session), "
+                               "zone=COALESCE(?,zone), captured=COALESCE(?,captured), minutes=COALESCE(?,minutes) WHERE id=?",
+                               (prefix or old, seq, session or None, zone or None,
+                                timestamp.isoformat() if timestamp else None,
+                                timestamp.hour*60+timestamp.minute if timestamp else None, number))
+            if action == "preview":
+                db.rollback()
+            elif action == "edit" and codes != data.get("codes"):
+                raise ValueError("Kod berubah. Semak pratonton semula.")
+        if action == "delete":
+            self.cleanup()
+        return {"codes": codes}

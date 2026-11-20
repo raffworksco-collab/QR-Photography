@@ -1,0 +1,67 @@
+(() => {
+  const el = id => document.getElementById(id);
+  const msg = el("manage-message");
+  let page = 1, compareId, revision = 0;
+  const selections = () => [...el("manage-list").querySelectorAll("input:checked")].map(x => Number(x.value));
+  async function post(data) {
+    const r = await fetch("./api/manage", {method:"POST",headers:{"X-QR-Upload":"1","Content-Type":"application/json"},body:JSON.stringify(data)});
+    const result = await r.json();
+    if (!r.ok) throw Error(result.error);
+    return result;
+  }
+  async function refresh() {
+    const current = ++revision;
+    const params = new URLSearchParams({page,q:el("mq").value,review:el("review").value});
+    const r = await fetch("./api/operator?" + params);
+    if (!r.ok) throw Error("Senarai gagal dimuatkan.");
+    const data = await r.json();
+    if (current !== revision) return;
+    page = data.page;
+    el("all-page").checked = false;
+    el("ai-status").textContent = data.ai ? "AI lokal aktif" : "AI belum aktif · Jalankan Setup-AI.bat kemudian restart server.";
+    el("page-info").textContent = "Halaman " + page + " · " + data.total + " gambar";
+    el("prev-page").disabled = page === 1;
+    el("next-page").disabled = page * 24 >= data.total;
+    el("manage-list").replaceChildren(...data.photos.map(photo => {
+      const row = document.createElement("article"), check = document.createElement("input");
+      check.type = "checkbox"; check.value = photo.number; check.setAttribute("aria-label",photo.code);
+      const image = new Image(); image.loading = "lazy"; image.alt = ""; image.src = "./operator-media/"+photo.number+"/thumb.jpg";
+      const detail = document.createElement("span");
+      detail.textContent = [photo.code,photo.session,photo.zone,photo.captured.replace("T"," "),photo.visible ? "Live":"Ditahan",photo.retouched ? "Retouch":"Asal","AI "+photo.analysis,photo.flags].filter(Boolean).join(" · ");
+      const button = document.createElement("button"); button.textContent = "Semak retouch"; button.disabled = !data.ai;
+      button.onclick = safely(async () => {
+        button.disabled = true;
+        try {
+          msg.textContent = "Menjana retouch…";
+          await post({action:"generate",number:photo.number});
+          compareId = photo.number;
+          for (const [id,v] of [["before","original"],["after","retouch"]]) el(id).src = "./operator-media/"+compareId+"/preview.jpg?version="+v;
+          el("compare").showModal(); msg.textContent = "";
+        } finally {button.disabled = false;}
+      });
+      row.append(check,image,detail,button); return row;
+    }));
+  }
+  function safely(fn) {return async () => {try {await fn();} catch(e) {msg.textContent = e.message;}};}
+  for (const id of ["reload","review"]) el(id)[id==="review"?"onchange":"onclick"] = safely(async () => {page=1;await refresh();});
+  el("prev-page").onclick = safely(async () => {page--;await refresh();});
+  el("next-page").onclick = safely(async () => {page++;await refresh();});
+  el("all-page").onchange = () => el("manage-list").querySelectorAll("input").forEach(x => x.checked = el("all-page").checked);
+  document.querySelectorAll("[data-action]").forEach(b => b.onclick = safely(async () => {
+    const ids = selections(), action = b.dataset.action;
+    if (!ids.length) throw Error("Pilih gambar dahulu.");
+    const data = {action,ids};
+    if (action==="edit") {
+      for (const name of ["prefix","session","zone","captured"]) data[name]=el("edit-"+name).value;
+      data.codes = (await post({...data,action:"preview"})).codes;
+      if (!confirm("Simpan perubahan untuk "+ids.length+" gambar?\n"+data.codes.join(", "))) return;
+    }
+    if (action==="delete" && !confirm("Padam "+ids.length+" gambar, salinan galeri dan indeks wajahnya?")) return;
+    await post(data); msg.textContent = "Dikemaskini · "+ids.length+" gambar"; await refresh();
+  }));
+  for (const action of ["original","retouch"]) el("use-"+action).onclick = safely(async () => {
+    await post({action,ids:[compareId]}); el("compare").close();await refresh();
+  });
+  el("close-compare").onclick = () => el("compare").close();
+  window.addEventListener("batch-done",safely(refresh)); safely(refresh)();
+})();

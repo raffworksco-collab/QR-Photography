@@ -43,7 +43,6 @@ h1, h2, h3, p { margin: 0; }
 .hero::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, #142d24 0%, #142d24 25%, #142d24f2 35%, #142d249e 51%, #142d2410 76%); }
 .hero-content { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; min-height: inherit; padding: 40px 46px; }
 .hero-kicker { color: #e0f4b9; font-size: .79rem; font-weight: 700; letter-spacing: .165em; text-transform: uppercase; display: flex; align-items: center; gap: 10px; }
-.hero-kicker::before { content: ""; width: 20px; height: 1px; background: #d8f0ad; }
 .hero h1 { max-width: 660px; margin: 15px 0 19px; color: #fffdf1; font: 400 clamp(3rem, 5.15vw, 5.1rem)/.99 var(--serif); letter-spacing: -.066em; text-wrap: balance; }
 .hero h1 em { color: #e1f3b2; font-weight: inherit; white-space: nowrap; }
 .event-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 19px; color: #f6f8ef; font-size: .9rem; }
@@ -220,3 +219,13 @@ body:has(dialog[open]) { overflow: hidden; }
 .picker-hint { margin: 0 0 12px; font-size: .875rem; color: var(--muted); }
 #batch-progress { display: block; width: min(100%, 28rem); margin-top: 8px; accent-color: var(--green); }
 .batch-list li { content-visibility: auto; contain-intrinsic-block-size: auto 25px; }
+.selfie-panel, #manage details {padding:1rem 0}
+.selfie-panel summary,#manage summary {cursor:pointer;font-weight:700}
+.manage-controls,.comparison {display:flex; flex-wrap:wrap; gap:.75rem; align-items:center;margin:1rem 0}
+#manage button,#manage select,#manage input:not([type=checkbox]) {border:1px solid #b9c4be;padding:.5rem;border-radius:.4rem;background:white;color:#18372a}
+#manage-list article {display:flex;align-items:center;gap:.75rem;padding:.5rem 0;border-bottom:1px solid #ddd}
+#manage-list img {width:76px;height:60px;object-fit:cover}
+#manage-list span {flex:1}
+#compare {max-width:95vw;max-height:92vh;overflow:auto}
+.comparison figure {flex:1;min-width:180px;margin:0}
+.comparison img {width:100%;max-height:55vh;object-fit:contain}
