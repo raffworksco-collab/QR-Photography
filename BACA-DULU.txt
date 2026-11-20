@@ -3,7 +3,9 @@ QR PHOTOGRAPHY | PILOT LAN
 1. Extract All ke folder baru. Tutup launcher lama jika masih hidup.
 2. Sambungkan laptop dan telefon pada Wi-Fi yang sama.
 3. Jalankan Start-Local.bat pada laptop. Python 3 diperlukan.
-4. Pada tab Admin Upload, pilih beberapa JPG dan pilih sesi serta zon.
+4. Pada tab Admin Upload, pilih Satu JPG atau Bulk dari folder.
+   Untuk bulk, pilih folder induk. JPG dan JPEG dalam subfolder akan diambil.
+   Sesi dan zon yang dipilih digunakan pada semua JPG dalam batch itu.
 5. Jika JPG tiada EXIF DateTimeOriginal, masukkan tarikh dan waktu ganti.
 6. Tekan Upload batch. Item Live akan diberi kod, contohnya KON-00001.
 7. Klik Buka galeri dan kod QR, kemudian imbas kod dari telefon.

@@ -12,7 +12,7 @@ Pilot galeri event pada Wi-Fi tempatan. Operator upload JPG dari browser laptop,
    Start-Local.bat --data-dir "D:\QR-Photography-Data"
    ```
 
-4. Dalam Admin Upload, upload beberapa JPG dan pilih sesi serta zon. Imbas kod QR galeri dari telefon, cari kod foto dan uji download.
+4. Dalam Admin Upload, pilih **Satu JPG** atau **Bulk dari folder**. Pilihan bulk mengambil semua JPG dan JPEG dalam folder induk dan subfolder. Pilih sesi serta zon untuk batch itu. Imbas kod QR galeri dari telefon, cari kod foto dan uji download.
 
 Jika dah ada data daripada pilot sebelum ini, gunakan `--data-dir` untuk menunjuk ke folder `data` lama. Hentikan server sebelum membuat salinan sandaran.
 

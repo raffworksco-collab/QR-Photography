@@ -1,12 +1,39 @@
 "use strict";
 
 const form = document.getElementById("batch");
-const input = document.getElementById("files");
+const singleInput = document.getElementById("files");
+const folderInput = document.getElementById("folder");
+const singlePicker = document.getElementById("single-picker");
+const bulkPicker = document.getElementById("bulk-picker");
+const selectionStatus = document.getElementById("selection-status");
+const progress = document.getElementById("batch-progress");
+const upload = document.getElementById("upload");
 const summary = document.getElementById("batch-status");
 const rows = document.getElementById("batch-list");
 const retry = document.getElementById("retry");
 const controls = [...form.elements];
 let entries = [];
+let selectedFiles = [];
+let counts = { waiting: 0, working: 0, live: 0, duplicate: 0, failed: 0 };
+
+function refreshSelection() {
+  const bulk = form.elements.mode.value === "bulk";
+  const input = bulk ? folderInput : singleInput;
+  singlePicker.hidden = bulk;
+  bulkPicker.hidden = !bulk;
+  singleInput.disabled = bulk;
+  folderInput.disabled = !bulk;
+  singleInput.required = !bulk;
+  folderInput.required = bulk;
+
+  selectedFiles = Array.from(input.files).filter((file) => /\.jpe?g$/i.test(file.name));
+  selectionStatus.hidden = input.files.length === 0;
+  const ignored = input.files.length - selectedFiles.length;
+  selectionStatus.textContent = `${selectedFiles.length} JPG dipilih` +
+    (ignored ? ` · ${ignored} fail lain dilangkau` : "");
+  upload.disabled = selectedFiles.length === 0;
+  upload.textContent = bulk ? "Upload folder" : "Upload JPG";
+}
 
 function resizedJpeg(image, limit, quality) {
   const scale = Math.min(1, limit / Math.max(image.naturalWidth, image.naturalHeight));
@@ -70,17 +97,21 @@ async function sendPhoto(entry) {
 }
 
 function updateSummary() {
-  const counts = { waiting: 0, working: 0, live: 0, duplicate: 0, failed: 0 };
-  for (const entry of entries) counts[entry.status] += 1;
+  const finished = counts.live + counts.duplicate + counts.failed;
+  progress.hidden = !entries.length;
+  progress.max = Math.max(1, entries.length);
+  progress.value = finished;
   summary.textContent =
-    `${counts.waiting} menunggu · ${counts.working} diproses · ${counts.live} live · ` +
+    `${finished}/${entries.length} diproses · ${counts.waiting} menunggu · ${counts.live} live · ` +
     `${counts.duplicate} sudah ada · ${counts.failed} gagal`;
   retry.hidden = !counts.failed;
 }
 
 function updateEntry(entry, status, label) {
+  counts[entry.status] -= 1;
+  counts[status] += 1;
   entry.status = status;
-  entry.row.textContent = `${entry.file.name} · ${label}`;
+  entry.row.textContent = `${entry.path} · ${label}`;
   updateSummary();
 }
 
@@ -98,18 +129,30 @@ async function runBatch(pending) {
     }
   } finally {
     controls.forEach((control) => { control.disabled = false; });
+    refreshSelection();
   }
 }
 
+form.addEventListener("change", (event) => {
+  if (event.target.name === "mode" || event.target.type === "file") refreshSelection();
+});
+
 form.addEventListener("submit", (event) => {
   event.preventDefault();
+  if (!selectedFiles.length) return;
   const data = new FormData(form);
   const metadata = Object.fromEntries(["session", "zone", "fallback"].map((name) => [name, data.get(name)]));
-  entries = Array.from(input.files, (file) => ({
-    file, metadata, status: "waiting", row: document.createElement("li")
+  entries = selectedFiles.map((file) => ({
+    file, metadata, path: file.webkitRelativePath || file.name,
+    status: "waiting", row: document.createElement("li")
   }));
-  for (const entry of entries) entry.row.textContent = `${entry.file.name} · Menunggu`;
-  rows.replaceChildren(...entries.map((entry) => entry.row));
+  counts = { waiting: entries.length, working: 0, live: 0, duplicate: 0, failed: 0 };
+  const list = document.createDocumentFragment();
+  for (const entry of entries) {
+    entry.row.textContent = `${entry.path} · Menunggu`;
+    list.appendChild(entry.row);
+  }
+  rows.replaceChildren(list);
   updateSummary();
   runBatch(entries);
 });
@@ -122,3 +165,5 @@ retry.addEventListener("click", () => {
   }
   runBatch(failed);
 });
+
+refreshSelection();

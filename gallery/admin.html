@@ -16,11 +16,24 @@
   </header>
   <main class="shell find-section">
     <h1>Upload gambar event</h1>
-    <p>Pilih fail JPG untuk galeri. Tetapkan sesi dan zon untuk satu batch.</p>
+    <p>Upload satu JPG atau pilih folder induk untuk import banyak gambar sekali gus.</p>
     <form class="find-panel admin-form" id="batch">
       <div class="admin-fields">
-        <label for="files">Fail JPG</label>
-        <input id="files" name="files" type="file" accept=".jpg,.jpeg,image/jpeg" multiple required>
+        <fieldset class="admin-mode">
+          <legend>Kaedah upload</legend>
+          <label><input type="radio" name="mode" value="single" checked> Satu JPG</label>
+          <label><input type="radio" name="mode" value="bulk"> Bulk dari folder</label>
+        </fieldset>
+        <div id="single-picker">
+          <label for="files">Fail JPG</label>
+          <input id="files" type="file" accept=".jpg,.jpeg,image/jpeg" required>
+        </div>
+        <div id="bulk-picker" hidden>
+          <label for="folder">Folder induk</label>
+          <input id="folder" type="file" webkitdirectory multiple disabled aria-describedby="bulk-hint">
+          <p id="bulk-hint" class="picker-hint">Semua JPG dan JPEG dalam folder dan subfolder akan diambil.</p>
+        </div>
+        <p id="selection-status" class="picker-hint" role="status" hidden></p>
         <label for="fallback">Waktu ganti jika JPG tiada EXIF</label>
         <input id="fallback" name="fallback" type="datetime-local">
       </div>
@@ -39,13 +52,14 @@
             </select></div>
           </div>
         </div>
-        <button class="button button-dark" id="upload" type="submit">Upload batch</button>
+        <button class="button button-dark" id="upload" type="submit">Upload JPG</button>
         <button class="button button-outline" id="retry" type="button" hidden>Cuba semula yang gagal</button>
       </div>
     </form>
     <section class="gallery-section" aria-labelledby="batch-title">
       <h2 id="batch-title">Status batch</h2>
       <p id="batch-status" class="result-summary" role="status">Belum ada batch dipilih.</p>
+      <progress id="batch-progress" aria-label="Progress upload" value="0" max="1" hidden></progress>
       <ol id="batch-list" class="batch-list"></ol>
     </section>
   </main>
