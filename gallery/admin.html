@@ -72,6 +72,7 @@
     </section>
     </div><section class="gallery-section" id="manage" hidden>
       <h2>Urus galeri</h2>
+      <div class="manage-controls publish-bar"><button data-action="publish">Publish pilihan</button><button data-action="hold">Tahan pilihan</button></div>
       <div class="manage-controls">
         <input id="mq" type="search" placeholder="Cari kod foto" aria-label="Kod foto">
         <select id="review" aria-label="Paparan"><option value="">Semua gambar</option><option value="held">Ditahan</option><option value="flagged">Ditanda culling</option></select>
@@ -87,7 +88,7 @@
         <label>Zon <select id="edit-zone"><option value="">Kekal</option><option>pentas</option><option>lobi</option><option>laman</option><option>dewan</option></select></label>
         <label>Waktu baharu <input type="datetime-local" id="edit-captured"></label>
         <button data-action="edit">Semak perubahan</button></div></details>
-      <div class="manage-controls"><button data-action="publish">Publish pilihan</button><button data-action="hold">Tahan pilihan</button><button data-action="delete">Padam pilihan</button></div>
+      <div class="manage-controls"><button data-action="delete">Padam pilihan</button></div>
       <p role="status" id="manage-message"></p>
       <dialog id="compare"><h2>Semak retouch</h2><div class="comparison"><figure><figcaption>Asal</figcaption><img id="before" alt="Gambar asal"></figure><figure><figcaption>Retouch</figcaption><img id="after" alt="Gambar retouch"></figure></div>
         <div class="manage-controls"><button id="use-original">Guna asal</button><button id="use-retouch">Guna retouch</button><button id="close-compare">Tutup</button></div></dialog>

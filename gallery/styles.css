@@ -229,3 +229,5 @@ body:has(dialog[open]) { overflow: hidden; }
 #compare {max-width:95vw;max-height:92vh;overflow:auto}
 .comparison figure {flex:1;min-width:180px;margin:0}
 .comparison img {width:100%;max-height:55vh;object-fit:contain}
+
+.publish-bar { position:sticky; top:0; z-index:3; background:var(--paper,#fff); padding:.65rem 0; }
