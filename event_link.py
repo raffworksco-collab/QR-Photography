@@ -8,9 +8,9 @@ from pathlib import Path
 from threading import Thread
 from urllib.parse import parse_qsl
 
+from primary import GATEWAY, primary_headers, setup_owner
 import aiohttp
 
-GATEWAY = "https://qrp-raffworks.onrender.com"
 
 
 def event_secret(store):
@@ -49,7 +49,7 @@ async def relay(server, secret, gateway):
         delay = 1
         while True:
             try:
-                async with client.ws_connect(gateway+"/host",headers={"Authorization":"Bearer "+secret},
+                async with client.ws_connect(gateway+"/host",headers={"Authorization":"Bearer "+secret, **primary_headers(hashlib.sha256(secret.encode()).hexdigest())},
                                              heartbeat=20,max_msg_size=4_100_000) as ws:
                     server.gateway_online = True
                     delay = 1
@@ -70,6 +70,7 @@ async def relay(server, secret, gateway):
 def start_link(server):
     from start_local import qr_svg
     secret = event_secret(server.photos)
+    setup_owner(secret)
     server.public_url = GATEWAY+"/e/"+hashlib.sha256(secret.encode()).hexdigest()+"/"
     server.event_qr = qr_svg(server.public_url)
     server.gateway_online = False

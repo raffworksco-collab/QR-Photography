@@ -14,7 +14,15 @@
       <button class="button button-outline" id="show-event-qr">Tunjuk kod QR</button>
     </div>
   </header>
-  <dialog id="operator-qr" aria-labelledby="qr-heading"><h2 id="qr-heading">Imbas untuk buka galeri</h2><img src="./event-qr.svg" width="320" height="320" alt="Kod QR galeri tetamu"><form method="dialog"><button class="button button-dark">Tutup</button></form></dialog>
+  <dialog id="operator-qr" aria-labelledby="qr-heading">
+    <h2 id="qr-heading">Kod QR galeri</h2>
+    <label>Pilih kod QR <select id="qr-kind"><option value="event">QR event ini</option><option value="main">QR utama</option></select></label>
+    <img id="qr-display" src="./event-qr.svg" width="320" height="320" style="display:block;max-width:100%;height:auto" alt="Kod QR galeri">
+    <button type="button" id="set-primary" hidden>Jadikan event utama</button>
+    <p id="primary-status" role="status"></p>
+    <form method="dialog"><a class="button button-outline" id="download-qr" href="./operator-qr.png" download="QR-Event.png">Download QR (.png)</a>
+      <button class="button button-dark">Tutup</button></form>
+  </dialog>
   <main class="shell find-section">
     <h1>Panel operator</h1>
     <nav aria-label="Bahagian operator"><button id="tab-upload" class="button button-dark" aria-pressed="true">Upload</button> <button id="tab-review" class="button button-outline" aria-pressed="false">Retouch &amp; Publish</button></nav>

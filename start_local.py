@@ -30,10 +30,15 @@ def detect_ip():
         return route.getsockname()[0]
 
 
-def qr_svg(url):
+def qr_matrix(url):
     qr = QRCode(None, QRErrorCorrectLevel.M)
     qr.addData(url)
     qr.make()
+    return qr
+
+
+def qr_svg(url):
+    qr = qr_matrix(url)
     count = qr.getModuleCount()
     border = 4
     size = count + 2 * border
@@ -48,6 +53,23 @@ def qr_svg(url):
         f'shape-rendering="crispEdges"><rect width="{size}" height="{size}" '
         f'fill="white"/><path d="{pixels}" fill="black"/></svg>'
     ).encode("ascii")
+
+
+def qr_png(url):
+    from io import BytesIO
+    from PIL import Image
+    qr = qr_matrix(url)
+    count = qr.getModuleCount()
+    size = count + 8
+    image = Image.new("1",(size,size),1)
+    for y in range(count):
+        for x in range(count):
+            if qr.isDark(y,x):
+                image.putpixel((x+4,y+4),0)
+    scale = max(1,2048//size)
+    output = BytesIO()
+    image.resize((size*scale,size*scale),Image.Resampling.NEAREST).save(output,format="PNG")
+    return output.getvalue()
 
 
 class GalleryHandler(SimpleHTTPRequestHandler):
@@ -70,6 +92,14 @@ class GalleryHandler(SimpleHTTPRequestHandler):
         if Path(self.translate_path(request.path)).name in ("admin.html", "admin.js") and not self.local_operator():
             self.send_error(403, "Admin hanya boleh dibuka pada laptop server.")
             return
+        if request.path in ("/operator-qr.png","/primary-qr.svg"):
+            if not self.local_operator():
+                return self.send_error(403)
+            from primary import GATEWAY
+            if request.path == "/primary-qr.svg":
+                return self.send_data(qr_svg(GATEWAY+"/"),"image/svg+xml")
+            url = GATEWAY+"/" if request.query=="main" else getattr(self.server,"public_url",self.server.origin+"/?via=qr")
+            return self.send_data(qr_png(url),"image/png")
         if request.path == "/health":
             return self.send_json({"status": "ok", "service": "qr-photography"})
         if request.path == "/event-qr.svg":
@@ -142,6 +172,10 @@ class GalleryHandler(SimpleHTTPRequestHandler):
                 data = json.loads(self.rfile.read(length))
                 if not isinstance(data, dict):
                     raise ValueError("Format tidak sah.")
+                if data.get("action") == "primary":
+                    from primary import choose
+                    choose(self.server)
+                    return self.send_json({"ok":True})
                 if data.get("action") == "generate":
                     if not getattr(self.server, "ai", None):
                         raise ValueError("AI belum aktif. Jalankan Setup-AI.bat.")

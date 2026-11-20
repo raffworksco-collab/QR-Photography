@@ -7,6 +7,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from primary import is_owner
 from aiohttp import web, WSMsgType
 
 ROOT = Path(__file__).resolve().parent / "gallery"
@@ -31,6 +32,25 @@ async def health(req):
                              headers={"Cache-Control":"no-store"})
 
 
+async def root(req):
+    event = req.app["primary"]["event"]
+    if event and event in HOSTS:
+        raise web.HTTPFound("/e/"+event+"/", headers={"Cache-Control":"no-store"})
+    return web.Response(text="Galeri utama belum tersedia. Cuba semula sebentar lagi.",
+                        headers={"Cache-Control":"no-store","Retry-After":"10"}, status=503)
+
+
+async def choose_primary(req):
+    auth = req.headers.get("Authorization","")
+    if not auth.startswith("Bearer ") or not is_owner(auth[7:]):
+        raise web.HTTPForbidden()
+    event = req.match_info["event"]
+    if event not in HOSTS:
+        raise web.HTTPConflict()
+    req.app["primary"]["event"] = event
+    return web.Response(status=204)
+
+
 async def connect(req):
     secret = req.headers.get("Authorization","").removeprefix("Bearer ")
     if not re.fullmatch("[0-9a-f]{64}",secret):
@@ -43,6 +63,8 @@ async def connect(req):
     host = Host(ws)
     previous = HOSTS.get(event)
     HOSTS[event] = host
+    if is_owner(req.headers.get("X-Primary-Owner","")):
+        req.app["primary"]["event"] = event
     if previous:
         await previous.socket.close()
     try:
@@ -105,6 +127,9 @@ async def gallery(req):
 
 def app():
     service = web.Application(client_max_size=4_000_000)
+    service["primary"] = {"event":None}
+    service.router.add_get("/",root)
+    service.router.add_post("/primary/{event:[0-9a-f]{64}}",choose_primary)
     service.router.add_get("/health", health)
     service.router.add_get("/host", connect)
     service.router.add_get("/e/{event:[0-9a-f]{64}}/health",health)

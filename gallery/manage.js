@@ -1,6 +1,23 @@
 (() => {
   const el = id => document.getElementById(id);
-  el("show-event-qr").onclick = () => el("operator-qr").showModal();
+  function updateQR() {
+    const main = el("qr-kind").value === "main";
+    el("qr-display").src = main ? "./primary-qr.svg" : "./event-qr.svg";
+    el("set-primary").hidden = !main;
+    el("primary-status").textContent = main ? "QR utama membawa tetamu ke event utama yang dipilih." : "QR ini kekal untuk galeri event ini.";
+    el("download-qr").href = "./operator-qr.png" + (main ? "?main" : "");
+    const prefix = el("prefix").value.toUpperCase().replace(/[^A-Z0-9]/g,"") || "Event";
+    el("download-qr").download = main ? "QR-Utama.png" : "QR-"+prefix+".png";
+  }
+  el("qr-kind").onchange = updateQR;
+  el("show-event-qr").onclick = () => {el("qr-kind").value="event"; updateQR(); el("operator-qr").showModal();};
+  el("set-primary").onclick = async () => {
+    if (!confirm("Jadikan galeri ini destinasi QR utama untuk semua tetamu?")) return;
+    el("set-primary").disabled = true;
+    try {await post({action:"primary"}); el("primary-status").textContent = "QR utama kini membuka event ini.";}
+    catch (error) {el("primary-status").textContent = error.message;}
+    finally {el("set-primary").disabled = false;}
+  };
   const msg = el("manage-message");
   let page = 1, compareId, revision = 0;
   const selections = () => [...el("manage-list").querySelectorAll("input:checked")].map(x => Number(x.value));

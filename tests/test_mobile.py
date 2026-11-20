@@ -44,6 +44,20 @@ class BrowserTests(unittest.TestCase):
 
                 admin = browser.new_page()
                 admin.goto(server.origin + "/admin.html")
+                admin.locator("#show-event-qr").click()
+                for kind in ("event", "main"):
+                    admin.locator("#qr-kind").select_option(kind)
+                    with admin.expect_download() as qr_file:
+                        admin.locator("#download-qr").click()
+                    import cv2
+                    from primary import GATEWAY
+                    image = cv2.imread(str(qr_file.value.path()))
+                    self.assertTrue(qr_file.value.suggested_filename.endswith(".png"))
+                    self.assertGreater(image.shape[0], 1900)
+                    decoded = cv2.QRCodeDetector().detectAndDecode(cv2.resize(image,(600,600)))[0]
+                    self.assertEqual(decoded, GATEWAY+"/" if kind=="main" else server.origin+"/?via=qr")
+                admin.get_by_role("button",name="Tutup",exact=True).click()
+                self.assertFalse(admin.locator("#operator-qr").is_visible())
                 admin.locator("#tab-review").click()
                 admin.locator("#manage-list input").check()
                 admin.get_by_text("Edit metadata pilihan").click()
