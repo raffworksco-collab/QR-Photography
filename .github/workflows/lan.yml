@@ -1,0 +1,60 @@
+name: Build and test LAN pilot
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check Python and JavaScript
+        run: |
+          python -m py_compile start_local.py photo_store.py qrencoder.py scripts/package.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --check gallery/admin.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --check gallery/gallery.js
+      - name: Test upload and gallery over HTTP
+        run: python -m unittest discover -s tests -v
+      - name: Package LAN build
+        run: python scripts/package.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QR-Photography-LAN
+          path: dist/QR-Photography-LAN.zip
+          if-no-files-found: error
+
+  release:
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: QR-Photography-LAN
+      - name: Publish tagged release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" QR-Photography-LAN.zip --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" QR-Photography-LAN.zip --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+          fi

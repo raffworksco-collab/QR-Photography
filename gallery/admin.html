@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ms">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin Upload | QR Photography</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./admin.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="./"><img src="./assets/mark.svg" width="36" height="36" alt="">QR Photography</a>
+      <a class="button button-outline" href="./" target="_blank" rel="noopener">Buka galeri dan kod QR</a>
+    </div>
+  </header>
+  <main class="shell find-section">
+    <h1>Upload gambar event</h1>
+    <p>Pilih fail JPG untuk galeri. Tetapkan sesi dan zon untuk satu batch.</p>
+    <form class="find-panel admin-form" id="batch">
+      <div class="admin-fields">
+        <label for="files">Fail JPG</label>
+        <input id="files" name="files" type="file" accept=".jpg,.jpeg,image/jpeg" multiple required>
+        <label for="fallback">Waktu ganti jika JPG tiada EXIF</label>
+        <input id="fallback" name="fallback" type="datetime-local">
+      </div>
+      <div>
+        <div class="filters admin-filters">
+          <div class="filter-control">
+            <label for="session">Sesi</label>
+            <div class="select-wrap"><select id="session" name="session">
+              <option value="pagi">Pagi</option><option value="petang">Petang</option>
+            </select></div>
+          </div>
+          <div class="filter-control">
+            <label for="zone">Zon</label>
+            <div class="select-wrap"><select id="zone" name="zone">
+              <option value="pentas">Pentas</option><option value="lobi">Lobi</option><option value="laman">Laman</option><option value="dewan">Dewan</option>
+            </select></div>
+          </div>
+        </div>
+        <button class="button button-dark" id="upload" type="submit">Upload batch</button>
+        <button class="button button-outline" id="retry" type="button" hidden>Cuba semula yang gagal</button>
+      </div>
+    </form>
+    <section class="gallery-section" aria-labelledby="batch-title">
+      <h2 id="batch-title">Status batch</h2>
+      <p id="batch-status" class="result-summary" role="status">Belum ada batch dipilih.</p>
+      <ol id="batch-list" class="batch-list"></ol>
+    </section>
+  </main>
+</body>
+</html>

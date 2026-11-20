@@ -1,0 +1,34 @@
+QR PHOTOGRAPHY | PILOT LAN
+
+1. Extract All ke folder baru. Tutup launcher lama jika masih hidup.
+2. Sambungkan laptop dan telefon pada Wi-Fi yang sama.
+3. Jalankan Start-Local.bat pada laptop. Python 3 diperlukan.
+4. Pada tab Admin Upload, pilih beberapa JPG dan pilih sesi serta zon.
+5. Jika JPG tiada EXIF DateTimeOriginal, masukkan tarikh dan waktu ganti.
+6. Tekan Upload batch. Item Live akan diberi kod, contohnya KON-00001.
+7. Klik Buka galeri dan kod QR, kemudian imbas kod dari telefon.
+8. Cari kod, buka preview dan muat turun JPG. Galeri refresh setiap 15 saat.
+9. Tekan Ctrl+C di CMD untuk hentikan server.
+
+GUNA DATA SAMA DENGAN BUILD BARU
+
+Buka CMD dalam folder app dan guna folder data di luar folder app, contoh:
+    Start-Local.bat --data-dir "D:\QR-Photography-Data"
+
+Guna laluan sama setiap kali nak guna galeri yang sama. Guna laluan lain
+untuk galeri kosong. Laluan data sebenar dipaparkan dalam CMD.
+Data lama boleh diguna dengan menunjuk terus ke folder data pilot lama.
+Default jika tiada pilihan ialah folder data di sebelah Start-Local.bat.
+Untuk backup, hentikan server dahulu dan salin seluruh folder data.
+Launcher juga menerima environment variable QR_PHOTOGRAPHY_DATA_DIR.
+
+CUBA SEMULA
+
+Jika upload gagal, biarkan tab admin terbuka dan klik Cuba semula yang gagal.
+Jika launcher dimulakan semula, pilih fail asal dan upload batch sekali lagi.
+JPG yang identik akan ditanda Sudah ada dan mengekalkan kod asal.
+
+Jika firewall meminta izin, gunakan Private networks pada Wi-Fi dipercayai.
+Jika launcher memilih IP VPN, semak IPv4 Wi-Fi dengan ipconfig, kemudian:
+    Start-Local.bat --ip 192.168.1.25 --data-dir "D:\QR-Photography-Data"
+Gantikan IP contoh dengan IPv4 laptop. Jika port 8000 digunakan, tambah --port 8001.
