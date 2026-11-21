@@ -1,0 +1,11 @@
+<!doctype html><html lang="ms"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>Pair photographer</title><link rel="stylesheet" href="./styles.css">
+<main class="shell find-section"><h1>Pair telefon photographer</h1><p id="info">Pasang APK QR Photographer, kemudian buka event dalam app.</p><a class="button button-dark" id="open" hidden>Buka QR Photographer</a></main>
+<script>
+const match = /^#([a-f0-9]{32})\/([a-f0-9]{64})$/.exec(location.hash);
+if (match) {
+  const link = document.getElementById("open");
+  link.href = "qrphoto://pair/"+match[1]+"?host="+encodeURIComponent(location.origin)+"&key="+match[2];
+  link.hidden = false;
+} else document.getElementById("info").textContent="Scan semula QR pairing pada laptop.";
+</script></html>

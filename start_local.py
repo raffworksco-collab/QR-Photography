@@ -140,6 +140,12 @@ class GalleryHandler(SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
+        if self.path == "/api/photographer/pair":
+            from photographer import pair
+            return pair(self)
+        if self.path == "/api/photographer/upload":
+            from photographer import receive
+            return receive(self)
         if self.path == "/api/selfie":
             if self.headers.get("Origin") != self.server.origin or self.headers.get("Content-Type") != "image/jpeg":
                 return self.send_error(403)

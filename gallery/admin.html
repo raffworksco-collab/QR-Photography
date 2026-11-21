@@ -27,6 +27,12 @@
     <h1>Panel operator</h1>
     <nav aria-label="Bahagian operator"><button id="tab-upload" class="button button-dark" aria-pressed="true">Upload</button> <button id="tab-review" class="button button-outline" aria-pressed="false">Retouch &amp; Publish</button></nav>
     <div id="upload-panel">
+    <button type="button" class="button button-outline" id="pair-phone">Pair telefon photographer</button>
+    <dialog id="phone-dialog">
+      <h2>Pair telefon photographer</h2><p id="phone-status"></p>
+      <img id="phone-qr" width="320" style="max-width:100%" alt="QR pairing telefon">
+      <form method="dialog"><button class="button">Tutup</button></form>
+    </dialog>
     <p>Upload satu JPG atau pilih folder induk untuk import banyak gambar sekali gus.</p>
     <form class="find-panel admin-form" id="batch">
       <div class="admin-fields">

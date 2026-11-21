@@ -168,3 +168,24 @@ retry.addEventListener("click", () => {
 });
 
 refreshSelection();
+
+const phoneDialog = document.getElementById("phone-dialog");
+const phoneQR = document.getElementById("phone-qr");
+document.getElementById("pair-phone").onclick = async () => {
+  const status = document.getElementById("phone-status");
+  const fields = form.elements;
+  const settings = {prefix:fields.prefix.value, session:fields.session.value, zone:fields.zone.value};
+  status.textContent = "Menyediakan pairing…";
+  phoneQR.hidden = true;
+  phoneDialog.showModal();
+  try {
+    const response = await fetch("./api/photographer/pair", {method:"POST",
+      headers:{"Content-Type":"application/json","X-QR-Upload":"1"},body:JSON.stringify(settings)});
+    if (!response.ok) throw Error((await response.json()).error);
+    if (phoneQR.src.startsWith("blob:")) URL.revokeObjectURL(phoneQR.src);
+    phoneQR.src = URL.createObjectURL(await response.blob());
+    phoneQR.hidden = false;
+    status.textContent = settings.prefix+" · "+settings.session+" · "+settings.zone+
+      ". Scan dengan kamera telefon pada Wi-Fi event. Untuk photographer sahaja.";
+  } catch (err) { status.textContent = err.message; }
+};
