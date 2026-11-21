@@ -1,30 +1,31 @@
 """Windows operator window and LAN gallery host."""
 from functools import partial
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from threading import BoundedSemaphore, Thread
 from tempfile import TemporaryDirectory
+import json
 import os
 import subprocess
 import sys
 import tkinter as tk
-from tkinter import filedialog, messagebox
+from tkinter import filedialog, messagebox, simpledialog
 
-from start_local import GalleryHandler, GALLERY, detect_ip, qr_svg
+from start_local import GalleryServer, GalleryHandler, GALLERY, detect_ip, qr_svg
 from event_link import start_link
 from photo_store import PhotoStore
 from photo_ai import PhotoAI
 from setup_ai import MODEL
 
 
-def start_gallery(folder, address):
+def start_gallery(folder, address, port=0, event_name=""):
     photos = PhotoStore(folder)
     ai = PhotoAI(photos, MODEL)
-    server = ThreadingHTTPServer((address, 0), partial(GalleryHandler, directory=str(GALLERY)))
+    server = GalleryServer((address, port), partial(GalleryHandler, directory=str(GALLERY)))
     try:
         server.origin = f"http://{address}:{server.server_port}"
         server.event_qr = qr_svg(server.origin + "/?via=qr")
         server.photos = photos
+        server.event_name = event_name
         server.ai = ai
         server.selfie_slot = BoundedSemaphore(1)
         ai.start()
@@ -54,67 +55,160 @@ def main():
                 server.shutdown()
                 server.server_close()
         return
-    root = tk.Tk()
-    from tkinter import ttk
-    root.title("QR Photography")
-    root.minsize(520, 210)
-    panel = ttk.Frame(root, padding=20)
-    panel.pack(fill="both", expand=True)
-    panel.columnconfigure(0, weight=1)
-    folder = tk.StringVar()
-    status = tk.StringVar(value="Pilih folder data untuk acara ini.")
-    server = None
+    EventDesk().run()
 
-    def browse():
-        selected = filedialog.askdirectory(parent=root, title="Folder data galeri")
-        if selected:
-            folder.set(selected)
 
-    def show_status():
-        connected = server.gateway_online
-        status.set(("Gateway tersambung" if connected else "Gateway sedang menyambung…")+"\nLAN · "+server.origin)
-        root.after(2000, show_status)
+class EventDesk:
+    def __init__(self):
+        from tkinter import ttk
+        self.root = tk.Tk()
+        self.root.title("QR Photography · Event")
+        self.root.geometry("920x580")
+        self.root.minsize(720, 475)
+        self.root.configure(bg="#eff4f0")
+        self.path = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "QRPhotography" / "events.json"
+        if self.path.exists():
+            self.events = json.loads(self.path.read_text(encoding="utf-8"))
+        else:
+            self.events = {}
+        self.servers = {}
+        self.address = None
+        self.status = tk.StringVar(value="Pilih event untuk membuka panel atau hentikan galeri.")
+        banner = tk.Frame(self.root, bg="#123b31", padx=28, pady=20)
+        banner.pack(fill="x")
+        tk.Label(banner, text="QR PHOTOGRAPHY", fg="#a7d9bd", bg="#123b31",
+                 font=("Segoe UI", 10, "bold")).pack(anchor="w")
+        tk.Label(banner, text="Senarai event", fg="white", bg="#123b31",
+                 font=("Segoe UI", 26, "bold")).pack(anchor="w")
+        content = tk.Frame(self.root, bg="#eff4f0", padx=28, pady=16)
+        content.pack(fill="both", expand=True)
+        style = ttk.Style(self.root)
+        style.theme_use("clam")
+        style.configure("Treeview", rowheight=38, font=("Segoe UI", 10))
+        style.configure("Treeview.Heading", font=("Segoe UI", 10, "bold"))
+        style.configure("TButton", padding=9, font=("Segoe UI", 10))
+        self.table = ttk.Treeview(content, columns=("state", "folder"), show="tree headings", selectmode="browse")
+        for column, title, width in (("#0","Event",230),("state","Status",155),("folder","Folder galeri",385)):
+            self.table.heading(column, text=title, anchor="w")
+            self.table.column(column, width=width)
+        self.table.pack(fill="both", expand=True)
+        self.table.bind("<Double-1>", lambda _: self.open_selected())
+        actions = ttk.Frame(content)
+        actions.pack(fill="x", pady=(14, 0))
+        for label, action in (("Buka panel event", self.open_selected), ("Event baharu", lambda: self.add(True)),
+                              ("Daftar folder lama", lambda: self.add(False)), ("Hentikan event", self.stop_selected)):
+            ttk.Button(actions, text=label, command=action).pack(side="left", padx=(0,8))
+        tk.Label(content, textvariable=self.status, anchor="w", bg="#eff4f0", fg="#124635",
+                 font=("Segoe UI",10), wraplength=650, justify="left").pack(fill="x", pady=(12, 0))
+        self.paint()
 
-    def launch():
-        nonlocal server
+    def save(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        temp = self.path.with_suffix(".tmp")
+        temp.write_text(json.dumps(self.events, ensure_ascii=False), encoding="utf-8")
+        temp.replace(self.path)
+
+    def paint(self):
+        for folder, event in self.events.items():
+            server = self.servers.get(folder)
+            state = ("Live · Internet" if server.gateway_online else "Live · LAN") if server else "Offline"
+            if self.table.exists(folder):
+                self.table.set(folder, "state", state)
+            else:
+                self.table.insert("", "end", iid=folder, text=event["name"], values=(state,folder))
+
+    def tick(self):
+        self.paint()
+        self.root.after(1500,self.tick)
+
+    def add(self, create):
+        name = simpledialog.askstring("Event baharu" if create else "Daftar event",
+                                      "Nama event", parent=self.root)
+        if not name or not name.strip():
+            return
+        name = name.strip()[:70]
+        chosen = filedialog.askdirectory(parent=self.root, title="Pilih lokasi induk" if create else "Pilih folder galeri lama")
+        if not chosen:
+            return
+        folder = Path(chosen).resolve()
+        if create:
+            import re
+            folder /= re.sub(r'[^\w -]', '', name).strip() or "Event"
+            try:
+                folder.mkdir()
+            except OSError as error:
+                self.status.set(f"Gagal cipta folder: {error}")
+                return
+        key = str(folder)
+        if key not in self.events:
+            self.events[key] = {"name":name,"port":0}
+            self.save()
+        self.paint()
+        self.table.selection_set(key)
+        self.status.set(f"{self.events[key]['name']} tersedia. Tekan Buka panel event.")
+
+    def open_selected(self):
+        selected = self.table.selection()
+        if not selected:
+            self.status.set("Pilih satu event dahulu.")
+            return
+        folder = selected[0]
+        event = self.events[folder]
         try:
+            if folder not in self.servers:
+                if not Path(folder).is_dir():
+                    raise ValueError("Folder event tidak dijumpai.")
+                self.address = self.address if self.servers else detect_ip()
+                try:
+                    server = start_gallery(folder,self.address,event["port"],event["name"])
+                except OSError:
+                    if not event["port"]:
+                        raise
+                    server = start_gallery(folder,self.address,0,event["name"])
+                try:
+                    start_link(server)
+                except Exception:
+                    close_gallery(server)
+                    raise
+                self.servers[folder] = server
+                event["port"] = server.server_port
+                self.save()
+                self.paint()
+            server = self.servers[folder]
             edge = next((path for key in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA")
                          if (path := Path(os.environ.get(key, "")) / "Microsoft/Edge/Application/msedge.exe").is_file()), None)
             if edge is None:
-                raise ValueError("Microsoft Edge diperlukan untuk panel operator.")
-            if server is None:
-                path = Path(folder.get().strip())
-                if not folder.get().strip() or not path.is_absolute() or not path.is_dir():
-                    raise ValueError("Pilih folder sedia ada atau masukkan path penuh.")
-                status.set("Memulakan galeri dan AI…")
-                root.update_idletasks()
-                server = start_gallery(path, detect_ip())
-                start_link(server)
-                show_status()
-                entry.configure(state="readonly")
-                picker.configure(state="disabled")
-                action.configure(text="Buka panel operator")
-            subprocess.Popen([str(edge), "--app="+server.origin+"/admin.html"])
-            root.iconify()
-            status.set("Galeri aktif · "+server.origin+"\nBiarkan aplikasi ini terbuka sepanjang event.")
+                import webbrowser
+                webbrowser.open(server.origin+"/admin.html")
+            else:
+                subprocess.Popen([str(edge), "--app="+server.origin+"/admin.html"])
+            self.status.set(f"{event['name']} · {server.origin}")
         except Exception as error:
-            status.set(str(error))
+            self.status.set(str(error))
 
-    ttk.Label(panel,text="Folder galeri event").grid(row=0,column=0,sticky="w")
-    entry = ttk.Entry(panel,textvariable=folder,width=48)
-    entry.grid(row=1,column=0,sticky="ew",pady=8)
-    picker = ttk.Button(panel,text="Pilih folder…",command=browse)
-    picker.grid(row=1,column=1,padx=(8,0))
-    action = ttk.Button(panel,text="Mulakan galeri",command=launch)
-    action.grid(row=2,column=0,sticky="w")
-    ttk.Label(panel,textvariable=status,wraplength=470).grid(row=3,column=0,columnspan=2,sticky="w",pady=12)
-    entry.focus()
-    try:
-        root.mainloop()
-    finally:
-        if server:
-            server.shutdown()
-            server.server_close()
+    def stop_selected(self):
+        selected = self.table.selection()
+        if selected and selected[0] in self.servers:
+            folder = selected[0]
+            if messagebox.askyesno("Hentikan event","Galeri dan upload event ini akan offline. Teruskan?",parent=self.root):
+                close_gallery(self.servers.pop(folder))
+                self.paint()
+
+    def run(self):
+        self.tick()
+        try:
+            self.root.mainloop()
+        finally:
+            for server in self.servers.values():
+                close_gallery(server)
+
+
+def close_gallery(server):
+    if hasattr(server,"stop_relay"):
+        server.stop_relay()
+    server.shutdown()
+    server.server_close()
+    server.ai.stopped.set()
 
 
 if __name__ == "__main__":

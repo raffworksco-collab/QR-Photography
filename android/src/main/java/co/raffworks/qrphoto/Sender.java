@@ -24,6 +24,8 @@ public class Sender extends Activity {
     private SharedPreferences prefs;
     private TextView status, cameraStatus, history, summary, receiptTitle;
     private Button scan, older, newer;
+    private EditText photographer;
+    private TextView waiting, received, failed;
     private Receipts receipts;
     private int offset;
     private String pickerEvent;
@@ -60,10 +62,24 @@ public class Sender extends Activity {
             return w;
         });
         label(box,"QR Photographer",28,true);
-        status = label(box,"",17,true);
+        status = label(box,"",21,true);
+        photographer = new EditText(this);
+        photographer.setSingleLine(true);
+        photographer.setHint("Nama photographer (pilihan)");
+        photographer.setContentDescription("Nama photographer");
+        photographer.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(48)});
+        photographer.setText(prefs.getString("photographer",""));
+        photographer.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
+            public void onTextChanged(CharSequence s,int start,int before,int count) {
+                prefs.edit().putString("photographer",s.toString().trim()).apply();
+            }
+            public void afterTextChanged(android.text.Editable s) {}
+        });
+        box.addView(photographer);
         scan = button(box,"Scan QR operator",v -> new IntentIntegrator(this)
             .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE).setPrompt("Halakan kamera pada QR pairing operator")
-            .setBeepEnabled(false).setOrientationLocked(false).initiateScan());
+            .setCaptureActivity(PortraitScanner.class).setBeepEnabled(false).setOrientationLocked(false).initiateScan());
         usbButton = button(box,"Mula transfer USB",v -> startUSB());
         filesButton = button(box,"Pilih JPG telefon",v -> {
             pickerEvent = event();
@@ -73,7 +89,12 @@ public class Sender extends Activity {
             startActivityForResult(pick,1);
         });
         cameraStatus = label(box,"",14,false);
-        summary = label(box,"",16,true);
+        LinearLayout metrics = new LinearLayout(this);
+        box.addView(metrics);
+        waiting = metric(metrics);
+        received = metric(metrics);
+        failed = metric(metrics);
+        summary = label(box,"",14,false);
         receiptTitle = label(box,"Penghantaran",20,true);
         history = label(box,"",16,false);
         history.setTextIsSelectable(true);
@@ -83,6 +104,18 @@ public class Sender extends Activity {
         network.scheduleWithFixedDelay(this::sendNext,0,2,TimeUnit.SECONDS);
     }
 
+    private TextView metric(LinearLayout container) {
+        TextView view = new TextView(this);
+        view.setTextColor(GREEN);
+        view.setTextSize(15);
+        view.setGravity(Gravity.CENTER);
+        view.setPadding(3,18,3,18);
+        view.setBackgroundColor(0xffe4f0e9);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0,-2,1);
+        params.setMargins(0,4,4,4);
+        container.addView(view,params);
+        return view;
+    }
     private TextView label(LinearLayout box,String title,int size,boolean bold) {
         TextView view = new TextView(this);
         view.setText(title);view.setTextSize(size);view.setTextColor(bold?GREEN:0xff32423b);
@@ -110,12 +143,14 @@ public class Sender extends Activity {
             if(fragment==null || !fragment.matches("[0-9a-f]{32}/[0-9a-f]{64}")) {invalidQR();return;}
             String[] parts=fragment.split("/");
             String label=uri.getQueryParameter("prefix");
+            String name=uri.getQueryParameter("name");
             uri=new Uri.Builder().scheme("qrphoto").authority("pair").appendPath(parts[0])
                 .appendQueryParameter("key",parts[1]).appendQueryParameter("host","http://"+uri.getEncodedAuthority())
-                .appendQueryParameter("prefix",label==null?"":label).build();
+                .appendQueryParameter("prefix",label==null?"":label).appendQueryParameter("name",name==null?"":name).build();
         }
         if(!"qrphoto".equals(uri.getScheme()) || !"pair".equals(uri.getHost())){invalidQR();return;}
         String tag=uri.getQueryParameter("prefix");
+        String name=uri.getQueryParameter("name");
         try {
             String id=uri.getLastPathSegment(), key=uri.getQueryParameter("key"), host=uri.getQueryParameter("host");
             URL url=new URL(host);
@@ -124,12 +159,14 @@ public class Sender extends Activity {
                     || !InetAddress.getByName(url.getHost()).isSiteLocalAddress() || url.getPort()<1
                     || !host.equals("http://"+url.getHost()+":"+url.getPort())) throw new IOException();
             if (prefs.contains(id+"key") && !key.equals(prefs.getString(id+"key",""))) throw new IOException();
+            String eventLabel = name!=null && !name.isEmpty() && name.length()<=70 ? name :
+                (tag!=null && tag.matches("[A-Z][A-Z0-9]{0,11}")?tag:id.substring(0,8));
             new AlertDialog.Builder(this).setTitle("Pair dengan laptop?")
-                .setMessage(host+"\nEvent "+(tag!=null && tag.matches("[A-Z][A-Z0-9]{0,11}")?tag:id.substring(0,8)))
+                .setMessage(host+"\nEvent "+eventLabel)
                 .setNegativeButton("Batal",null).setPositiveButton("Pair",(d,w)->{
                     stopUSB();
                     offset=0;
-                    prefs.edit().putString(id+"label",tag!=null && tag.matches("[A-Z][A-Z0-9]{0,11}")?tag:id.substring(0,8)).putString("event",id).putString(id+"key",key).putString(id+"host",host).commit();
+                    prefs.edit().putString(id+"label",eventLabel).putString("event",id).putString(id+"key",key).putString(id+"host",host).commit();
                     message="Disambungkan ke event pilihan.";
                     refresh();
                 }).show();
@@ -145,7 +182,7 @@ public class Sender extends Activity {
         String id=event();
         boolean paired=!id.isEmpty();
         setLabel(status,paired?"Event "+prefs.getString(id+"label",id.substring(0,8)):"Sambungkan telefon ke Wi-Fi event dan scan QR pada laptop.");
-        for(View view:new View[]{filesButton,usbButton,summary,history,receiptTitle,cameraStatus})
+        for(View view:new View[]{filesButton,usbButton,summary,history,receiptTitle,cameraStatus,photographer,waiting,received,failed})
             view.setVisibility(paired?View.VISIBLE:View.GONE);
         setLabel(scan,paired?"Scan QR / tukar event":"Scan QR operator");
         setLabel(usbButton,running?"Henti transfer USB":"Mula transfer USB");
@@ -153,7 +190,10 @@ public class Sender extends Activity {
         newer.setVisibility(offset>0 && paired?View.VISIBLE:View.GONE);
         older.setVisibility(offset+20<count?View.VISIBLE:View.GONE);
         if(!paired)return;
-        setLabel(summary,"Menunggu "+list(id,".jpg").length+"   ·   Diterima laptop "+prefs.getInt(id+"count",0)+"\n"+message);
+        setLabel(waiting, list(id,".jpg").length+"\nMenunggu");
+        setLabel(received, prefs.getInt(id+"count",0)+"\nDiterima");
+        setLabel(failed, receipts.failures(id)+"\nGagal");
+        setLabel(summary,message);
         String rows=receipts.page(id,offset);
         if(rows.isEmpty())rows="Belum ada JPG untuk event ini.";
         if(!history.getText().toString().equals(rows))setLabel(history,rows);
@@ -240,6 +280,8 @@ public class Sender extends Activity {
                 c.setRequestProperty("Content-Type","image/jpeg");
                 c.setRequestProperty("Authorization","Bearer "+prefs.getString(id+"key",""));
                 c.setRequestProperty("X-QR-Event",id);
+                String creditedName = prefs.getString("photographer","");
+                c.setRequestProperty("X-QR-Photographer",URLEncoder.encode(creditedName,"UTF-8").replace("+","%20"));
                 c.connect();
                 receipts.state(id,item,"Menghantar ke laptop");
                 try(InputStream in=new FileInputStream(file);OutputStream out=c.getOutputStream()){copy(in,out,LIMIT);}

@@ -72,6 +72,12 @@ def qr_png(url):
     return output.getvalue()
 
 
+class GalleryServer(ThreadingHTTPServer):
+    def __init__(self, address, handler):
+        super().__init__(address, handler)
+        self.photographer_slot = BoundedSemaphore(1)
+
+
 class GalleryHandler(SimpleHTTPRequestHandler):
     def send_data(self, body, mime, status=200):
         self.send_response(status)
@@ -124,6 +130,7 @@ class GalleryHandler(SimpleHTTPRequestHandler):
             if not self.local_operator():
                 return self.send_error(403)
             result = self.server.photos.search(dict(parse_qsl(request.query)), operator=True)
+            result["event_name"] = getattr(self.server, "event_name", "")
             result["ai"] = getattr(self.server, "ai", None) is not None
             return self.send_json(result)
         media = re.fullmatch(r"/(?:media|operator-media)/(\d{1,12})/(thumb|preview|original)\.jpg", request.path)
@@ -250,7 +257,7 @@ def main():
         if data_dir == GALLERY or GALLERY in data_dir.parents:
             raise ValueError("Folder data mesti di luar folder gallery.")
         handler = partial(GalleryHandler, directory=str(GALLERY))
-        server = ThreadingHTTPServer((str(address), args.port), handler)
+        server = GalleryServer((str(address), args.port), handler)
     except (OSError, ValueError, OverflowError) as error:
         parser.exit(
             1,

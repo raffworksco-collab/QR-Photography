@@ -3,11 +3,11 @@ android {
     namespace 'co.raffworks.qrphoto'
     compileSdk 35
     defaultConfig {
-        applicationId 'co.raffworks.qrphoto.pilot'
+        applicationId 'co.raffworks.qrphoto.events'
         minSdk 26
         targetSdk 35
-        versionCode 5
-        versionName '0.1.5'
+        versionCode 6
+        versionName '0.1.6'
     }
 }
 

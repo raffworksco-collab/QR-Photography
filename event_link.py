@@ -5,7 +5,7 @@ import re
 import secrets
 from contextlib import closing
 from pathlib import Path
-from threading import Thread
+from threading import Event, Thread
 from urllib.parse import parse_qsl
 
 from primary import GATEWAY, primary_headers, setup_owner
@@ -74,4 +74,14 @@ def start_link(server):
     server.public_url = GATEWAY+"/e/"+hashlib.sha256(secret.encode()).hexdigest()+"/"
     server.event_qr = qr_svg(server.public_url)
     server.gateway_online = False
-    Thread(target=lambda: asyncio.run(relay(server,secret,GATEWAY)),daemon=True).start()
+    stopped = Event()
+
+    async def run():
+        task = asyncio.create_task(relay(server, secret, GATEWAY))
+        while not stopped.is_set() and not task.done():
+            await asyncio.sleep(.2)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+    server.stop_relay = stopped.set
+    Thread(target=lambda: asyncio.run(run()), daemon=True).start()

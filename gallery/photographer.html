@@ -5,7 +5,7 @@
 const match = /^#([a-f0-9]{32})\/([a-f0-9]{64})$/.exec(location.hash);
 if (match) {
   const link = document.getElementById("open");
-  link.href = "qrphoto://pair/"+match[1]+"?host="+encodeURIComponent(location.origin)+"&key="+match[2];
+  link.href = "qrphoto://pair/"+match[1]+"?host="+encodeURIComponent(location.origin)+"&key="+match[2]+"&prefix="+encodeURIComponent(new URLSearchParams(location.search).get("prefix")||"")+"&name="+encodeURIComponent(new URLSearchParams(location.search).get("name")||"");
   link.hidden = false;
 } else document.getElementById("info").textContent="Scan semula QR pairing pada laptop.";
 </script></html>

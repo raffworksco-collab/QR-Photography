@@ -30,6 +30,12 @@ final class Receipts extends SQLiteOpenHelper {
         }
         return rows.toString();
     }
+    int failures(String event) {
+        try(Cursor cursor=getReadableDatabase().rawQuery("SELECT count(*) FROM receipts WHERE event=? AND state LIKE 'Gagal%'",new String[]{event})) {
+            cursor.moveToFirst();
+            return cursor.getInt(0);
+        }
+    }
     int count(String event) {
         try(Cursor c=getReadableDatabase().rawQuery("SELECT count(*) FROM receipts WHERE event=?",new String[]{event})) {
             c.moveToFirst();return c.getInt(0);

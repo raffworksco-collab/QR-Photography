@@ -21,6 +21,8 @@
   const msg = el("manage-message");
   let page = 1, compareId, revision = 0;
   const selections = () => [...el("manage-list").querySelectorAll("input:checked")].map(x => Number(x.value));
+  const countSelection = () => {el("selection-count").textContent = selections().length + " dipilih";};
+  el("manage-list").addEventListener("change",countSelection);
   async function post(data) {
     const r = await fetch("./api/manage", {method:"POST",headers:{"X-QR-Upload":"1","Content-Type":"application/json"},body:JSON.stringify(data)});
     const result = await r.json();
@@ -29,12 +31,21 @@
   }
   async function refresh() {
     const current = ++revision;
-    const params = new URLSearchParams({page,q:el("mq").value,review:el("review").value});
+    const params = new URLSearchParams({page,q:el("mq").value,review:el("review").value,photographer:el("photographer-filter").value});
     const r = await fetch("./api/operator?" + params);
     if (!r.ok) throw Error("Senarai gagal dimuatkan.");
     const data = await r.json();
     if (current !== revision) return;
     page = data.page;
+    if (data.event_name) {
+      el("event-name").textContent = data.event_name;
+      document.title = data.event_name + " · QR Photography";
+    }
+    const filter = el("photographer-filter");
+    const selected = filter.value;
+    const names = data.photographers || [];
+    filter.replaceChildren(new Option("Semua photographer",""), ...names.map(name => new Option(name,name)));
+    filter.value = names.includes(selected) ? selected : "";
     el("all-page").checked = false;
     el("ai-status").textContent = data.ai ? "AI lokal aktif" : "AI belum aktif · Jalankan Setup-AI.bat kemudian restart server.";
     el("page-info").textContent = "Halaman " + page + " · " + data.total + " gambar";
@@ -45,7 +56,7 @@
       check.type = "checkbox"; check.value = photo.number; check.setAttribute("aria-label",photo.code);
       const image = new Image(); image.loading = "lazy"; image.alt = ""; image.src = "./operator-media/"+photo.number+"/thumb.jpg";
       const detail = document.createElement("span");
-      detail.textContent = [photo.code,photo.session,photo.zone,photo.captured.replace("T"," "),photo.visible ? "Live":"Ditahan",photo.retouched ? "Retouch":"Asal","AI "+photo.analysis,photo.flags].filter(Boolean).join(" · ");
+      detail.textContent = [photo.code,photo.photographer,photo.session,photo.zone,photo.captured.replace("T"," "),photo.visible ? "Live":"Ditahan",photo.retouched ? "Retouch":"Asal","AI "+photo.analysis,photo.flags].filter(Boolean).join(" · ");
       const button = document.createElement("button"); button.textContent = "Semak retouch"; button.disabled = !data.ai;
       button.onclick = safely(async () => {
         button.disabled = true;
@@ -59,12 +70,16 @@
       });
       row.append(check,image,detail,button); return row;
     }));
+    countSelection();
   }
   function safely(fn) {return async () => {try {await fn();} catch(e) {msg.textContent = e.message;}};}
-  for (const id of ["reload","review"]) el(id)[id==="review"?"onchange":"onclick"] = safely(async () => {page=1;await refresh();});
+  for (const id of ["reload","review","photographer-filter"]) el(id)[id==="reload"?"onclick":"onchange"] = safely(async () => {page=1;await refresh();});
   el("prev-page").onclick = safely(async () => {page--;await refresh();});
   el("next-page").onclick = safely(async () => {page++;await refresh();});
-  el("all-page").onchange = () => el("manage-list").querySelectorAll("input").forEach(x => x.checked = el("all-page").checked);
+  el("all-page").onchange = () => {
+    el("manage-list").querySelectorAll("input").forEach(x => x.checked = el("all-page").checked);
+    countSelection();
+  };
   document.querySelectorAll("[data-action]").forEach(b => b.onclick = safely(async () => {
     const ids = selections(), action = b.dataset.action;
     if (!ids.length) throw Error("Pilih gambar dahulu.");
@@ -88,6 +103,7 @@
         try {
           await refresh();
           el("manage-list").querySelectorAll("input").forEach(input => input.checked = Object.hasOwn(result.failures,input.value));
+          countSelection();
         } catch {msg.textContent += " Senarai belum dimuat semula.";}
       } catch (err) {
         msg.textContent = "Keputusan publish belum disahkan. " + err.message + " Semak senarai atau cuba lagi.";

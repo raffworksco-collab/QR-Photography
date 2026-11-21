@@ -1,6 +1,5 @@
 """Verify event pairing and durable retry with the installed APK on a Wi-Fi emulator."""
 from functools import partial
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
@@ -12,9 +11,9 @@ import xml.etree.ElementTree as ET
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from photo_store import PhotoStore
-from start_local import GalleryHandler, GALLERY
+from start_local import GalleryServer, GalleryHandler, GALLERY
 
-APP = "co.raffworks.qrphoto.pilot"
+APP = "co.raffworks.qrphoto.events"
 
 
 def adb(*args):
@@ -49,7 +48,7 @@ with TemporaryDirectory() as folder:
     with photos.connect() as db:
         db.execute("CREATE TABLE photographer(id INTEGER PRIMARY KEY,event TEXT,token TEXT,prefix TEXT,session TEXT,zone TEXT)")
         db.execute("INSERT INTO photographer VALUES(1,?,?,?,?,?)",(event,key,"UTHM","pagi","lobi"))
-    server = ThreadingHTTPServer(("127.0.0.1",0),partial(GalleryHandler,directory=str(GALLERY)))
+    server = GalleryServer(("127.0.0.1",0),partial(GalleryHandler,directory=str(GALLERY)))
     server.photos=photos
     # Start with an unreachable address, then re-pair the same gallery on its live port.
     def pair(port):
@@ -71,7 +70,7 @@ with TemporaryDirectory() as folder:
 
     adb("shell","pm","grant",APP,"android.permission.CAMERA")
     tap("Scan QR / tukar event")
-    wait_for(lambda: "CaptureActivity" in adb("shell","dumpsys","activity","activities"))
+    wait_for(lambda: "PortraitScanner" in adb("shell","dumpsys","activity","activities"))
     adb("shell","input","keyevent","4")
     adb("push","tests/fixture.jpg","/sdcard/Download/qr-pilot.jpg")
     adb("shell","am","broadcast","-a","android.intent.action.MEDIA_SCANNER_SCAN_FILE","-d","file:///sdcard/Download/qr-pilot.jpg")

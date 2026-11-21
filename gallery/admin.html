@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="./styles.css">
   <script src="./admin.js" defer></script>
 </head>
-<body>
+<body class="operator-app">
   <header class="site-header">
     <div class="shell header-inner">
       <a class="brand" href="./"><img src="./assets/mark.svg" width="36" height="36" alt="">QR Photography</a>
@@ -24,10 +24,10 @@
       <button class="button button-dark">Tutup</button></form>
   </dialog>
   <main class="shell find-section">
-    <h1>Panel operator</h1>
+    <div class="operator-heading"><p>Panel operator</p><h1 id="event-name">Galeri event</h1></div>
     <nav aria-label="Bahagian operator"><button id="tab-upload" class="button button-dark" aria-pressed="true">Upload</button> <button id="tab-review" class="button button-outline" aria-pressed="false">Retouch &amp; Publish</button></nav>
     <div id="upload-panel">
-    <button type="button" class="button button-outline" id="pair-phone">Pair telefon photographer</button>
+    <section class="pair-card"><div><h2>Photographer</h2><p>Sambungkan telefon ke Wi-Fi event, kemudian scan QR pairing.</p></div><button type="button" class="button button-outline" id="pair-phone">Pair telefon photographer</button></section>
     <dialog id="phone-dialog">
       <h2>Pair telefon photographer</h2><p id="phone-status"></p>
       <img id="phone-qr" width="320" style="max-width:100%" alt="QR pairing telefon">
@@ -87,11 +87,11 @@
     </section>
     </div><section class="gallery-section" id="manage" hidden>
       <h2>Urus galeri</h2>
-      <div class="manage-controls publish-bar"><button data-action="publish">Publish pilihan</button><button data-action="hold">Tahan pilihan</button><p role="status" aria-live="polite" id="manage-message"></p></div>
+      <div class="manage-controls publish-bar"><span id="selection-count" aria-live="polite">0 dipilih</span><button class="button button-dark" data-action="publish">Publish pilihan</button><button data-action="hold">Tahan pilihan</button><p role="status" aria-live="polite" id="manage-message"></p></div>
       <div class="manage-controls">
         <input id="mq" type="search" placeholder="Cari kod foto" aria-label="Kod foto">
         <select id="review" aria-label="Paparan"><option value="">Semua gambar</option><option value="held">Ditahan</option><option value="flagged">Ditanda culling</option></select>
-        <button id="reload">Cari / muat semula</button>
+        <select id="photographer-filter" aria-label="Photographer"><option value="">Semua photographer</option></select><button id="reload">Cari / muat semula</button>
       </div>
       <p id="ai-status"></p>
       <label><input type="checkbox" id="all-page"> Pilih semua di halaman ini</label>

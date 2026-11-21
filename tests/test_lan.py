@@ -2,7 +2,6 @@ from contextlib import contextmanager
 from datetime import datetime
 from functools import partial
 from http.client import HTTPConnection
-from http.server import ThreadingHTTPServer
 import json
 import sqlite3
 from pathlib import Path
@@ -12,7 +11,7 @@ from threading import Thread
 import unittest
 
 from photo_store import PhotoStore, capture_datetime
-from start_local import GALLERY, GalleryHandler, qr_svg
+from start_local import GALLERY, GalleryServer, GalleryHandler, qr_svg
 
 JPEG = Path(__file__).with_name("fixture.jpg").read_bytes()
 
@@ -39,7 +38,7 @@ class QuietGallery(GalleryHandler):
 @contextmanager
 def gallery(directory):
     handler = partial(QuietGallery, directory=str(GALLERY))
-    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+    with GalleryServer(("127.0.0.1", 0), handler) as server:
         server.origin = f"http://127.0.0.1:{server.server_port}"
         server.event_qr = qr_svg(server.origin + "/?via=qr")
         server.photos = PhotoStore(directory)

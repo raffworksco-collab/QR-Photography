@@ -96,7 +96,7 @@ class PhotoStore:
             db.execute("CREATE UNIQUE INDEX IF NOT EXISTS photos_code ON photos(prefix, sequence)")
 
             for name, definition in (("visible", "INTEGER DEFAULT 1"), ("retouched", "INTEGER DEFAULT 0"),
-                                     ("analysis", "TEXT DEFAULT 'pending'"), ("flags", "TEXT DEFAULT ''")):
+                                     ("analysis", "TEXT DEFAULT 'pending'"), ("flags", "TEXT DEFAULT ''"), ("photographer", "TEXT NOT NULL DEFAULT ''")):
                 if name not in columns:
                     db.execute(f"ALTER TABLE photos ADD COLUMN {name} {definition}")
             db.execute("CREATE TABLE IF NOT EXISTS counters(name TEXT PRIMARY KEY, value INTEGER NOT NULL)")
@@ -129,7 +129,7 @@ class PhotoStore:
     def connect(self):
         return sqlite3.connect(self.database, timeout=20)
 
-    def import_photo(self, variants, session, zone, fallback, prefix="KON", hold=False):
+    def import_photo(self, variants, session, zone, fallback, prefix="KON", hold=False, photographer=""):
         prefix = prefix.strip().upper()
         if not re.fullmatch(PREFIX_PATTERN, prefix, re.ASCII):
             raise ValueError("Kod utama mesti bermula dengan huruf A–Z dan mengandungi maksimum 12 huruf atau angka.")
@@ -161,10 +161,10 @@ class PhotoStore:
                 temporary.replace(folder / f"{name}.jpg")
             sequence = self.allocate(db, prefix)
             db.execute(
-                "INSERT INTO photos(id,digest,captured,minutes,session,zone,prefix,sequence,visible) "
-                "VALUES (?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO photos(id,digest,captured,minutes,session,zone,prefix,sequence,visible,photographer) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?)",
                 (self.allocate(db, "#id"), digest, timestamp.isoformat(), timestamp.hour * 60 + timestamp.minute,
-                 session, zone, prefix, sequence, int(not hold)),
+                 session, zone, prefix, sequence, int(not hold), photographer),
             )
             return format_code(prefix, sequence), False
 
@@ -177,6 +177,9 @@ class PhotoStore:
             conditions.append("visible=0")
         if operator and params.get("review") == "flagged":
             conditions.append("flags!=''")
+        if operator and params.get("photographer"):
+            conditions.append("photographer=?")
+            values.append(params["photographer"])
         if query:
             match = re.fullmatch(rf"(?:({PREFIX_PATTERN})[-_\s]+)?([0-9]{{1,12}})", query)
             match = match or re.fullmatch(r"(KON)([0-9]{1,12})", query)
@@ -213,10 +216,14 @@ class PhotoStore:
             photos = [dict(zip(columns, row[:4]), code=format_code(*row[4:])) for row in rows]
             if operator:
                 for photo in photos:
-                    detail = db.execute("SELECT captured,visible,analysis,flags,retouched FROM photos WHERE id=?",
+                    detail = db.execute("SELECT captured,visible,analysis,flags,retouched,photographer FROM photos WHERE id=?",
                                         (photo["number"],)).fetchone()
-                    photo.update(zip(("captured","visible","analysis","flags","retouched"), detail))
-        return {"total": total, "page": page, "photos": photos}
+                    photo.update(zip(("captured","visible","analysis","flags","retouched","photographer"), detail))
+            result = {"total": total, "page": page, "photos": photos}
+            if operator:
+                result["photographers"] = [row[0] for row in db.execute(
+                    "SELECT DISTINCT photographer FROM photos WHERE photographer != '' ORDER BY photographer COLLATE NOCASE")]
+        return result
 
     def photo_media(self, number, variant, operator=False, version=None):
         with closing(self.connect()) as db:

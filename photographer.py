@@ -6,11 +6,10 @@ import json
 import re
 import secrets
 import sqlite3
-from threading import BoundedSemaphore
+from urllib.parse import unquote, urlencode
 
 from photo_store import PREFIX_PATTERN, SESSIONS, ZONES
 
-SLOTS = BoundedSemaphore(1)
 LIMIT = 40 * 1024 * 1024
 
 
@@ -36,7 +35,7 @@ def pair(handler):
             db.execute("UPDATE photographer SET prefix=?,session=?,zone=? WHERE id=1", (prefix,session,zone))
             event, token = db.execute("SELECT event,token FROM photographer WHERE id=1").fetchone()
         from start_local import qr_svg
-        return handler.send_data(qr_svg(f"{server.origin}/photographer.html?prefix={prefix}#{event}/{token}"), "image/svg+xml")
+        return handler.send_data(qr_svg(f"{server.origin}/photographer.html?{urlencode(dict(prefix=prefix, name=getattr(server, 'event_name', '')))}#{event}/{token}"), "image/svg+xml")
     except (KeyError, AttributeError, TypeError, ValueError):
         return handler.send_json({"error":"Semak prefix, sesi dan zon."},400)
 
@@ -51,12 +50,17 @@ def receive(handler):
         if (handler.headers.get("X-QR-Event") != event or not secrets.compare_digest(
                 handler.headers.get("Authorization","").encode(), ("Bearer "+token).encode())):
             return handler.reject_upload("Pair semula dengan event ini.",403)
+        credit = handler.headers.get("X-QR-Photographer", "")
+        credit = " ".join(unquote(credit).split())
+        if len(credit) > 48 or any(ord(char) < 32 for char in credit):
+            return handler.reject_upload("Nama photographer tidak sah.", 400)
         length = int(handler.headers.get("Content-Length","0"))
         if not 0 < length <= LIMIT:
             return handler.send_json({"error":"Had 40 MiB setiap JPG."},413)
         if handler.headers.get("Content-Type") != "image/jpeg":
             return handler.send_json({"error":"JPG diperlukan."},415)
-        if not SLOTS.acquire(blocking=False):
+        slots = handler.server.photographer_slot
+        if not slots.acquire(blocking=False):
             return handler.send_json({"error":"Penerima sibuk."},429)
         try:
             from PIL import Image, ImageOps
@@ -79,9 +83,9 @@ def receive(handler):
                 image.save(buf,"JPEG",quality=quality)
                 variants[name] = buf.getvalue()
             code, duplicate = handler.server.photos.import_photo(
-                variants,session,zone,datetime.now().strftime("%Y-%m-%dT%H:%M"),prefix,hold=True)
+                variants,session,zone,datetime.now().strftime("%Y-%m-%dT%H:%M"),prefix,hold=True,photographer=credit)
         finally:
-            SLOTS.release()
+            slots.release()
         return handler.send_json({"event":event,"code":code,"duplicate":duplicate},200 if duplicate else 201)
     except ValueError as exc:
         return handler.send_json({"error":str(exc)},400)

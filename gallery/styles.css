@@ -235,3 +235,19 @@ body:has(dialog[open]) { overflow: hidden; }
 .publish-bar { flex-wrap:wrap; }
 #manage-message:not(:empty) { flex-basis:100%; margin:.2rem 0; padding:.65rem; background:#edf3eb; border-left:3px solid #1b5841; }
 #manage-message:empty {display:none}
+
+.operator-app { background:#eff4f0; color:#152f28; font-family:Inter,"Segoe UI",sans-serif }
+.operator-app .site-header { background:#123b31; border:none }
+.operator-app .brand { color:#fff }
+.operator-app .site-header button { background:#fff; color:#123b31 }
+.operator-app .find-section { max-width:1180px; padding-block:1.75rem }
+.operator-heading { padding:1.4rem 1.65rem; background:#123b31; color:white; border-radius:16px; margin-bottom:1rem }
+.operator-heading p { margin:0 0 .35rem; color:#b4d9c6 }
+.operator-heading h1 { margin:0; color:white; overflow-wrap:anywhere }
+.operator-app nav { display:flex; flex-wrap:wrap; gap:.65rem; margin-bottom:1.2rem }
+.operator-app .pair-card, .operator-app .admin-form, .operator-app #manage { background:white; border:1px solid #dbe6df; border-radius:16px; padding:1.3rem }
+.pair-card { display:flex; align-items:center; justify-content:space-between; gap:1rem; flex-wrap:wrap }
+.pair-card h2, .pair-card p { margin:.2rem 0 }
+.operator-app .publish-bar { background:#f3f8f4; padding:.65rem; border-radius:10px }
+.operator-app #manage-list article { border-bottom:1px solid #dbe6df }
+#selection-count { font-variant-numeric:tabular-nums; padding:.4rem }

@@ -2,9 +2,8 @@
 from contextlib import closing
 from io import BytesIO
 from pathlib import Path
-from threading import Lock, Thread
+from threading import Event, Lock, Thread
 from tempfile import TemporaryDirectory
-import time
 
 
 class PhotoAI:
@@ -17,6 +16,7 @@ class PhotoAI:
         self.mesh = mp.solutions.face_mesh.FaceMesh(static_image_mode=True, max_num_faces=32)
         self.encoder = cv2.FaceRecognizerSF.create(str(model), "")
         self.lock = Lock()
+        self.stopped = Event()
 
     def read(self, source):
         from PIL import Image, ImageOps
@@ -74,13 +74,13 @@ class PhotoAI:
 
     def start(self):
         def worker():
-            while True:
+            while not self.stopped.is_set():
                 try:
                     if self.index_one():
                         continue
                 except Exception as exc:
                     print(f"Indeks AI: {exc}", flush=True)
-                time.sleep(2)
+                self.stopped.wait(2)
         Thread(target=worker, daemon=True).start()
 
     def search(self, data):
