@@ -57,7 +57,7 @@ with TemporaryDirectory() as folder:
     pair(1)
     def find_node(label):
         return next((n.get("bounds") for n in screen().iter("node")
-                     if label in (n.get("text"), n.get("content-desc"))),None)
+                     if label in (n.get("text"), n.get("content-desc")) or (n.get("content-desc") or "").startswith(label+",")),None)
 
     def tap(label):
         x,y,r,b=map(int,re.findall(r"\d+",wait_for(lambda: find_node(label))))
