@@ -18,7 +18,7 @@ def pair(handler):
     server = handler.server
     if (not handler.local_operator() or handler.headers.get("Origin") != server.origin
             or handler.headers.get("X-QR-Upload") != "1"):
-        return handler.send_json({"error": "Pair pada laptop operator."}, 403)
+        return handler.reject_upload("Pair pada laptop operator.",403)
     try:
         length = int(handler.headers.get("Content-Length", "0"))
         if not 0 < length <= 2048:
@@ -45,12 +45,12 @@ def receive(handler):
     try:
         with closing(handler.server.photos.connect()) as db:
             if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='photographer'").fetchone():
-                return handler.send_json({"error":"Pair semula dengan event ini."},403)
+                return handler.reject_upload("Pair semula dengan event ini.",403)
             event, token, prefix, session, zone = db.execute(
                 "SELECT event,token,prefix,session,zone FROM photographer WHERE id=1").fetchone()
         if (handler.headers.get("X-QR-Event") != event or not secrets.compare_digest(
                 handler.headers.get("Authorization","").encode(), ("Bearer "+token).encode())):
-            return handler.send_json({"error":"Pair semula dengan event ini."},403)
+            return handler.reject_upload("Pair semula dengan event ini.",403)
         length = int(handler.headers.get("Content-Length","0"))
         if not 0 < length <= LIMIT:
             return handler.send_json({"error":"Had 40 MiB setiap JPG."},413)

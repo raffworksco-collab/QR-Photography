@@ -1,7 +1,7 @@
 from http.client import HTTPConnection
 from tempfile import TemporaryDirectory
 import json
-import re
+from contextlib import closing
 import unittest
 from test_lan import gallery, JPEG
 
@@ -27,7 +27,7 @@ class SenderTests(unittest.TestCase):
                 status,qr = request(server,path,data,headers)
                 self.assertEqual(status,200)
                 self.assertIn(b"<svg",qr)
-                with server.photos.connect() as db:
+                with closing(server.photos.connect()) as db:
                     return db.execute("SELECT event,token FROM photographer").fetchone()
             event,token = pair(first)
             self.assertEqual(pair(first),(event,token))

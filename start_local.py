@@ -84,6 +84,17 @@ class GalleryHandler(SimpleHTTPRequestHandler):
     def send_json(self, value, status=200):
         self.send_data(json.dumps(value).encode(), "application/json", status)
 
+    def reject_upload(self, message, status):
+        # Drain small POSTs so Windows can deliver the rejection before closing the socket.
+        length = self.headers.get("Content-Length", "")
+        if length.isdecimal() and len(length) <= 6 and int(length) <= 65536:
+            self.connection.settimeout(3)
+            try:
+                self.rfile.read(int(length))
+            except OSError:
+                pass
+        return self.send_json({"error":message},status)
+
     def local_operator(self):
         return self.client_address[0] == self.server.server_address[0]
 
@@ -167,7 +178,7 @@ class GalleryHandler(SimpleHTTPRequestHandler):
             return
         if (not self.local_operator() or self.headers.get("Origin") != self.server.origin
                 or self.headers.get("X-QR-Upload") != "1"):
-            self.send_json({"error": "Import dibenarkan dari laptop server sahaja."}, 403)
+            self.reject_upload("Import dibenarkan dari laptop server sahaja.",403)
             return
 
         try:
