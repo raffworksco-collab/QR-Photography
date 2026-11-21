@@ -138,22 +138,25 @@ public class Sender extends Activity {
     private void invalidQR() {
         Toast.makeText(this,"Gunakan QR pairing photographer pada tab Upload laptop.",Toast.LENGTH_LONG).show();
     }
+    private void setLabel(TextView view,String text) {
+        if(!text.contentEquals(view.getText()))view.setText(text);
+    }
     private void refresh() {
         String id=event();
         boolean paired=!id.isEmpty();
-        status.setText(paired?"Event "+prefs.getString(id+"label",id.substring(0,8)):"Sambungkan telefon ke Wi-Fi event dan scan QR pada laptop.");
+        setLabel(status,paired?"Event "+prefs.getString(id+"label",id.substring(0,8)):"Sambungkan telefon ke Wi-Fi event dan scan QR pada laptop.");
         for(View view:new View[]{filesButton,usbButton,summary,history,receiptTitle,cameraStatus})
             view.setVisibility(paired?View.VISIBLE:View.GONE);
-        scan.setText(paired?"Scan QR / tukar event":"Scan QR operator");
-        usbButton.setText(running?"Henti transfer USB":"Mula transfer USB");
+        setLabel(scan,paired?"Scan QR / tukar event":"Scan QR operator");
+        setLabel(usbButton,running?"Henti transfer USB":"Mula transfer USB");
         int count=paired?receipts.count(id):0;
         newer.setVisibility(offset>0 && paired?View.VISIBLE:View.GONE);
         older.setVisibility(offset+20<count?View.VISIBLE:View.GONE);
         if(!paired)return;
-        summary.setText("Menunggu "+list(id,".jpg").length+"   ·   Diterima laptop "+prefs.getInt(id+"count",0)+"\n"+message);
+        setLabel(summary,"Menunggu "+list(id,".jpg").length+"   ·   Diterima laptop "+prefs.getInt(id+"count",0)+"\n"+message);
         String rows=receipts.page(id,offset);
         if(rows.isEmpty())rows="Belum ada JPG untuk event ini.";
-        if(!history.getText().toString().equals(rows))history.setText(rows);
+        if(!history.getText().toString().equals(rows))setLabel(history,rows);
     }
     private final Runnable ticker=new Runnable(){public void run(){if(active){refresh();handler.postDelayed(this,1500);}}};
     @Override public void onResume(){super.onResume();active=true;ticker.run();}

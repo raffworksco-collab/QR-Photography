@@ -22,8 +22,14 @@ def adb(*args):
 
 
 def screen():
-    adb("shell","uiautomator","dump","/sdcard/window.xml")
-    return ET.fromstring(adb("shell","cat","/sdcard/window.xml"))
+    for _ in range(6):
+        adb("shell","rm","-f","/sdcard/window.xml")
+        adb("shell","uiautomator","dump","/sdcard/window.xml")
+        try:
+            return ET.fromstring(adb("shell","cat","/sdcard/window.xml"))
+        except (subprocess.CalledProcessError,ET.ParseError):
+            time.sleep(.4)
+    raise AssertionError("Android accessibility tree unavailable")
 
 
 def wait_for(check):
