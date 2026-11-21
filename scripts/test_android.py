@@ -73,7 +73,22 @@ with TemporaryDirectory() as folder:
     if not find_node("qr-pilot.jpg"):
         tap("Show roots")
         tap("Downloads")
-    tap("qr-pilot.jpg")
+    # Long-press enters the system picker's multi-select mode; Open commits the selection.
+    if find_node("List view"):
+        tap("List view")
+    bounds=wait_for(lambda: find_node("qr-pilot.jpg"))
+    x,y,r,b=map(int,re.findall(r"\d+",bounds))
+    xx,yy=str((x+r)//2),str((y+b)//2)
+    adb("shell","input","swipe",xx,yy,xx,yy,"900")
+    def commit_selection():
+        nodes=screen()
+        for node in nodes.iter("node"):
+            if ((node.get("text") or node.get("content-desc") or "").lower() in ("open","select","done")
+                or node.get("resource-id","").endswith("/action_menu_select")):
+                return node.get("bounds")
+        return None
+    x,y,r,b=map(int,re.findall(r"\d+",wait_for(commit_selection)))
+    adb("shell","input","tap",str((x+r)//2),str((y+b)//2))
     def shown(text):
         return any(text in n.get("text","") for n in screen().iter("node"))
     wait_for(lambda: shown("qr-pilot.jpg") and shown("Menunggu sambungan laptop"))
