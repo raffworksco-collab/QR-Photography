@@ -123,8 +123,9 @@ class GalleryHandler(SimpleHTTPRequestHandler):
             self.send_data(self.server.event_qr, "image/svg+xml")
             return
         if request.path == "/api/photos":
-            self.send_json(self.server.photos.search(dict(parse_qsl(request.query, keep_blank_values=True))))
-            return
+            result = self.server.photos.search(dict(parse_qsl(request.query, keep_blank_values=True)))
+            result["event_name"] = getattr(self.server, "event_name", "")
+            return self.send_json(result)
 
         if request.path == "/api/operator/workspace":
             if not self.local_operator():
