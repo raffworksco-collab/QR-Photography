@@ -73,46 +73,22 @@ with TemporaryDirectory() as folder:
     tap("Scan QR / tukar event")
     wait_for(lambda: "CaptureActivity" in adb("shell","dumpsys","activity","activities"))
     adb("shell","input","keyevent","4")
-    # Insert through MediaStore so DocumentsUI has an openable, indexed image.
-    adb("shell","content","insert","--uri","content://media/external/images/media",
-                  "--bind","_display_name:s:qr-pilot.jpg","--bind","mime_type:s:image/jpeg",
-                  "--bind","relative_path:s:Pictures/QRTest/")
-    # The content CLI on older Android does not print the URI after insertion.
-    row=adb("shell","content","query","--uri","content://media/external/images/media",
-            "--projection","_id:_display_name")
-    photo_id=re.search(r"_id=(\d+), _display_name=qr-pilot.jpg",row).group(1)
-    photo_uri="content://media/external/images/media/"+photo_id
-    subprocess.run(["adb","shell","content","write","--uri",photo_uri],
-                   input=Path("tests/fixture.jpg").read_bytes(),check=True)
+    adb("push","tests/fixture.jpg","/sdcard/Download/qr-pilot.jpg")
+    adb("shell","am","broadcast","-a","android.intent.action.MEDIA_SCANNER_SCAN_FILE","-d","file:///sdcard/Download/qr-pilot.jpg")
     tap("Pilih JPG telefon")
-    if not find_node("qr-pilot.jpg"):
-        tap("Show roots")
-        tap("Images")
-        if find_node("List view"):
-            tap("List view")
-        for attempt in range(4):
-            if find_node("qr-pilot.jpg"):break
-            tap("QRTest")
-    if find_node("List view"):
-        tap("List view")
-    bounds=wait_for(lambda: find_node("qr-pilot.jpg"))
-    print("JPG tile",bounds,flush=True)
-    tap("qr-pilot.jpg")
-    for attempt in range(4):
-        tree=screen()
-        if any("QR Photographer" in n.get("text","") for n in tree.iter("node")):break
-        for node in tree.iter("node"):
-            if (node.get("text") or node.get("content-desc") or "").lower() in ("open","select","done"):
-                x,y,r,b=map(int,re.findall(r"\d+",node.get("bounds")))
-                adb("shell","input","tap",str((x+r)//2),str((y+b)//2))
-                break
-        else:
-            print("Picker",[(n.get("resource-id"),n.get("bounds"),n.get("enabled"),n.get("text"),n.get("content-desc")) for n in tree.iter("node") if n.get("clickable")=="true" or n.get("text")=="qr-pilot.jpg"],flush=True)
-            bounds=find_node("qr-pilot.jpg")
-            if bounds:
-                x,y,r,b=map(int,re.findall(r"\d+",bounds))
-                adb("shell","input","tap",str(x+3),str((y+b)//2))
-                adb("shell","input","keyevent","66")
+    tap("Show roots")
+    tap("Downloads")
+    wait_for(lambda: find_node("qr-pilot.jpg"))
+    tap("More options")
+    tap("Select all")
+    def confirm():
+        for node in screen().iter("node"):
+            if ((node.get("text") or node.get("content-desc") or "").lower() in ("open","select","done")
+                    or node.get("resource-id","").endswith("/action_menu_select")):
+                return node.get("bounds")
+        return None
+    x,y,r,b=map(int,re.findall(r"\d+",wait_for(confirm)))
+    adb("shell","input","tap",str((x+r)//2),str((y+b)//2))
     def shown(text):
         return any(text in n.get("text","") for n in screen().iter("node"))
     wait_for(lambda: shown("qr-pilot.jpg") and shown("Menunggu sambungan laptop"))

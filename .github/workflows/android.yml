@@ -33,6 +33,7 @@ jobs:
         with:
           api-level: 30
           arch: x86_64
+          profile: pixel_2
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
           script: |
             adb install QRPhotographer.apk
