@@ -44,6 +44,11 @@ class BrowserTests(unittest.TestCase):
 
                 admin = browser.new_page()
                 admin.goto(server.origin + "/admin.html")
+                admin.locator("#theme-toggle").click()
+                from playwright.sync_api import expect
+                expect(admin.locator("body")).to_have_attribute("data-theme","dark")
+                admin.reload()
+                expect(admin.locator("body")).to_have_attribute("data-theme","dark")
                 admin.locator("#show-event-qr").click()
                 for kind in ("event", "main"):
                     admin.locator("#qr-kind").select_option(kind)

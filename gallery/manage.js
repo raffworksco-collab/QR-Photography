@@ -44,7 +44,7 @@
     const filter = el("photographer-filter");
     const selected = filter.value;
     const names = data.photographers || [];
-    filter.replaceChildren(new Option("Semua photographer",""), ...names.map(name => new Option(name,name)));
+    filter.replaceChildren(new Option("Semua jurugambar",""), ...names.map(name => new Option(name,name)));
     filter.value = names.includes(selected) ? selected : "";
     el("all-page").checked = false;
     el("ai-status").textContent = data.ai ? "AI lokal aktif" : "AI belum aktif · Jalankan Setup-AI.bat kemudian restart server.";
@@ -120,6 +120,7 @@
     el(id).onclick = () => {
       el("manage").hidden = !review;
       el("upload-panel").hidden = review;
+      el("upload-content").hidden = review;
       for (const tab of ["tab-upload","tab-review"]) {
         el(tab).setAttribute("aria-pressed",String(tab === id));
         el(tab).className = "button " + (tab === id ? "button-dark" : "button-outline");
@@ -127,5 +128,46 @@
       if (review) safely(refresh)();
     };
   }
+  const themeButton = el("theme-toggle");
+  function applyTheme(theme) {
+    const dark = theme === "dark";
+    document.body.dataset.theme = dark ? "dark" : "light";
+    themeButton.setAttribute("aria-pressed", String(dark));
+    themeButton.textContent = dark ? "Tema Cerah" : "Tema Gelap";
+  }
+  applyTheme(localStorage.getItem("qr-operator-theme"));
+  async function workspace() {
+    const response = await fetch("./api/operator/workspace");
+    if (!response.ok) return;
+    const {events,theme} = await response.json();
+    if (events.length) applyTheme(theme);
+    const list = el("active-events");
+    const key = JSON.stringify(events);
+    if (list.dataset.events === key) return;
+    list.dataset.events = key;
+    list.replaceChildren(...events.map(event => {
+      const link = document.createElement("a");
+      link.href = event.origin + "/admin.html";
+      if (event.origin === location.origin) link.setAttribute("aria-current","page");
+      const name = document.createElement("span");
+      name.textContent = event.name;
+      const state = document.createElement("small");
+      state.textContent = event.internet ? "Live · Internet" : "Live · LAN";
+      link.append(name,state);
+      return link;
+    }));
+    el("active-events").parentElement.hidden = !events.length;
+  }
+  themeButton.onclick = async () => {
+    const theme = document.body.dataset.theme === "dark" ? "light" : "dark";
+    applyTheme(theme);
+    localStorage.setItem("qr-operator-theme",theme);
+    try {
+      await fetch("./api/operator/theme",{method:"POST",headers:{"X-QR-Upload":"1"},body:theme});
+    } catch {}
+  };
+  const updateWorkspace = () => workspace().catch(() => {});
+  updateWorkspace();
+  setInterval(updateWorkspace,3000);
   window.addEventListener("batch-done",safely(refresh)); safely(refresh)();
 })();

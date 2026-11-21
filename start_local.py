@@ -126,6 +126,11 @@ class GalleryHandler(SimpleHTTPRequestHandler):
             self.send_json(self.server.photos.search(dict(parse_qsl(request.query, keep_blank_values=True))))
             return
 
+        if request.path == "/api/operator/workspace":
+            if not self.local_operator():
+                return self.send_error(403)
+            return self.send_json({"events": getattr(self.server, "operator_events", list)(),
+                                   "theme": getattr(self.server, "read_theme", lambda: "light")()})
         if request.path == "/api/operator":
             if not self.local_operator():
                 return self.send_error(403)
@@ -158,6 +163,23 @@ class GalleryHandler(SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
+        if self.path == "/api/operator/theme":
+            if (not self.local_operator() or self.headers.get("Origin") != self.server.origin
+                    or self.headers.get("X-QR-Upload") != "1"):
+                return self.send_error(403)
+            if self.headers.get("Content-Length") not in ("4","5"):
+                return self.send_error(400)
+            theme = self.rfile.read(int(self.headers["Content-Length"])).decode("ascii", errors="replace")
+            if theme not in ("light","dark"):
+                return self.send_error(400)
+            save_theme = getattr(self.server,"write_theme",None)
+            if not save_theme:
+                return self.send_error(404)
+            try:
+                save_theme(theme)
+            except OSError:
+                return self.send_error(500)
+            return self.send_json({"theme":theme})
         if self.path == "/api/photographer/pair":
             from photographer import pair
             return pair(self)

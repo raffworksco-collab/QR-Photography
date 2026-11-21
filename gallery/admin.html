@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="./assets/mark.svg" type="image/svg+xml">
   <title>Admin Upload | QR Photography</title>
   <link rel="stylesheet" href="./styles.css">
   <script src="./admin.js" defer></script>
@@ -11,29 +12,37 @@
   <header class="site-header">
     <div class="shell header-inner">
       <a class="brand" href="./"><img src="./assets/mark.svg" width="36" height="36" alt="">QR Photography</a>
-      <button class="button button-outline" id="show-event-qr">Tunjuk kod QR</button>
+      <button class="button button-outline" id="theme-toggle" aria-pressed="false">Tema Gelap</button>
     </div>
   </header>
   <dialog id="operator-qr" aria-labelledby="qr-heading">
-    <h2 id="qr-heading">Kod QR galeri</h2>
-    <label>Pilih kod QR <select id="qr-kind"><option value="event">QR event ini</option><option value="main">QR utama</option></select></label>
+    <h2 id="qr-heading">QR Galeri Tetamu</h2>
+    <label>Pilih kod QR <select id="qr-kind"><option value="event">QR Event Ini</option><option value="main">QR Utama</option></select></label>
     <img id="qr-display" src="./event-qr.svg" width="320" height="320" style="display:block;max-width:100%;height:auto" alt="Kod QR galeri">
     <button type="button" id="set-primary" hidden>Jadikan event utama</button>
     <p id="primary-status" role="status"></p>
-    <form method="dialog"><a class="button button-outline" id="download-qr" href="./operator-qr.png" download="QR-Event.png">Download QR (.png)</a>
+    <form method="dialog"><a class="button button-outline" id="download-qr" href="./operator-qr.png" download="QR-Event.png">Muat turun QR PNG</a>
       <button class="button button-dark">Tutup</button></form>
   </dialog>
   <main class="shell find-section">
+    <aside class="operator-sidebar" aria-label="Event aktif"><h2>Event aktif</h2><div id="active-events"></div></aside>
+    <div class="operator-workspace">
     <div class="operator-heading"><p>Panel operator</p><h1 id="event-name">Galeri event</h1></div>
+    <div class="event-qr-actions">
+      <button type="button" id="pair-phone" class="button button-dark">QR Sambungan Jurugambar</button>
+      <button type="button" id="show-event-qr" class="button button-outline">QR Galeri Tetamu</button>
+    </div>
     <nav aria-label="Bahagian operator"><button id="tab-upload" class="button button-dark" aria-pressed="true">Upload</button> <button id="tab-review" class="button button-outline" aria-pressed="false">Retouch &amp; Publish</button></nav>
     <div id="upload-panel">
-    <section class="pair-card"><div><h2>Photographer</h2><p>Sambungkan telefon ke Wi-Fi event, kemudian scan QR pairing.</p></div><button type="button" class="button button-outline" id="pair-phone">Pair telefon photographer</button></section>
+
+    <p>Upload satu JPG atau pilih folder induk untuk import banyak gambar sekali gus.</p>
+    </div>
     <dialog id="phone-dialog">
-      <h2>Pair telefon photographer</h2><p id="phone-status"></p>
-      <img id="phone-qr" width="320" style="max-width:100%" alt="QR pairing telefon">
+      <h2>QR Sambungan Jurugambar</h2><p id="phone-status"></p>
+      <img id="phone-qr" width="320" style="max-width:100%" alt="QR Sambungan Jurugambar">
       <form method="dialog"><button class="button">Tutup</button></form>
     </dialog>
-    <p>Upload satu JPG atau pilih folder induk untuk import banyak gambar sekali gus.</p>
+    <div id="upload-content">
     <form class="find-panel admin-form" id="batch">
       <div class="admin-fields">
         <fieldset class="admin-mode">
@@ -87,11 +96,11 @@
     </section>
     </div><section class="gallery-section" id="manage" hidden>
       <h2>Urus galeri</h2>
-      <div class="manage-controls publish-bar"><span id="selection-count" aria-live="polite">0 dipilih</span><button class="button button-dark" data-action="publish">Publish pilihan</button><button data-action="hold">Tahan pilihan</button><p role="status" aria-live="polite" id="manage-message"></p></div>
+      <div class="manage-controls publish-bar"><span id="selection-count" aria-live="polite">0 dipilih</span><button class="button button-dark" data-action="publish">Terbitkan pilihan</button><button data-action="hold">Tahan pilihan</button><p role="status" aria-live="polite" id="manage-message"></p></div>
       <div class="manage-controls">
         <input id="mq" type="search" placeholder="Cari kod foto" aria-label="Kod foto">
         <select id="review" aria-label="Paparan"><option value="">Semua gambar</option><option value="held">Ditahan</option><option value="flagged">Ditanda culling</option></select>
-        <select id="photographer-filter" aria-label="Photographer"><option value="">Semua photographer</option></select><button id="reload">Cari / muat semula</button>
+        <select id="photographer-filter" aria-label="Jurugambar"><option value="">Semua jurugambar</option></select><button id="reload">Cari / muat semula</button>
       </div>
       <p id="ai-status"></p>
       <label><input type="checkbox" id="all-page"> Pilih semua di halaman ini</label>
@@ -108,6 +117,7 @@
       <dialog id="compare"><h2>Semak retouch</h2><div class="comparison"><figure><figcaption>Asal</figcaption><img id="before" alt="Gambar asal"></figure><figure><figcaption>Retouch</figcaption><img id="after" alt="Gambar retouch"></figure></div>
         <div class="manage-controls"><button id="use-original">Guna asal</button><button id="use-retouch">Guna retouch</button><button id="close-compare">Tutup</button></div></dialog>
     </section>
+    </div>
   </main>
   <script src="./manage.js"></script>
 </body>

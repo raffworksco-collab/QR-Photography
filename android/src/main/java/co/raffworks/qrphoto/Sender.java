@@ -25,6 +25,11 @@ public class Sender extends Activity {
     private TextView status, cameraStatus, history, summary, receiptTitle;
     private Button scan, older, newer;
     private EditText photographer;
+    private boolean dark;
+    private LinearLayout screen;
+    private Button themeButton;
+    private final java.util.List<TextView> themedLabels = new ArrayList<>();
+    private final java.util.List<Button> themedButtons = new ArrayList<>();
     private TextView waiting, received, failed;
     private Receipts receipts;
     private int offset;
@@ -53,7 +58,8 @@ public class Sender extends Activity {
         setContentView(scroll);
         receipts = new Receipts(this);
         pickerEvent = state == null ? null : state.getString("pickerEvent");
-        box.setBackgroundColor(0xfff7f7f2);
+        screen = box;
+        dark = prefs.getBoolean("darkMode",false);
         getWindow().setStatusBarColor(GREEN);
         android.graphics.Rect insets = new android.graphics.Rect();
         box.setOnApplyWindowInsetsListener((v,w)->{
@@ -61,7 +67,20 @@ public class Sender extends Activity {
             v.setPadding(gap+insets.left,gap+insets.top,gap+insets.right,gap+insets.bottom);
             return w;
         });
-        label(box,"QR Photographer",28,true);
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        box.addView(top);
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.q_shutter);
+        int iconSize = (int)(36 * getResources().getDisplayMetrics().density);
+        top.addView(logo,new LinearLayout.LayoutParams(iconSize,iconSize));
+        TextView brand = label(top,"QR Photography",18,true);
+        brand.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+        themeButton = button(top,"",v -> {
+            dark = !dark;
+            prefs.edit().putBoolean("darkMode",dark).apply();
+            applyTheme();
+        });
         status = label(box,"",21,true);
         photographer = new EditText(this);
         photographer.setSingleLine(true);
@@ -77,11 +96,16 @@ public class Sender extends Activity {
             public void afterTextChanged(android.text.Editable s) {}
         });
         box.addView(photographer);
-        scan = button(box,"Scan QR operator",v -> new IntentIntegrator(this)
-            .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE).setPrompt("Halakan kamera pada QR pairing operator")
+        LinearLayout metrics = new LinearLayout(this);
+        box.addView(metrics);
+        waiting = metric(metrics);
+        received = metric(metrics);
+        failed = metric(metrics);
+        scan = button(box,"Imbas QR Operator",v -> new IntentIntegrator(this)
+            .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE).setPrompt("Halakan kamera pada QR Sambungan Jurugambar")
             .setCaptureActivity(PortraitScanner.class).setBeepEnabled(false).setOrientationLocked(false).initiateScan());
-        usbButton = button(box,"Mula transfer USB",v -> startUSB());
-        filesButton = button(box,"Pilih JPG telefon",v -> {
+        usbButton = button(box,"Mula Pindahan USB",v -> startUSB());
+        filesButton = button(box,"Pilih JPG",v -> {
             pickerEvent = event();
             Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/jpeg");
             pick.addCategory(Intent.CATEGORY_OPENABLE);
@@ -89,19 +113,46 @@ public class Sender extends Activity {
             startActivityForResult(pick,1);
         });
         cameraStatus = label(box,"",14,false);
-        LinearLayout metrics = new LinearLayout(this);
-        box.addView(metrics);
-        waiting = metric(metrics);
-        received = metric(metrics);
-        failed = metric(metrics);
         summary = label(box,"",14,false);
         receiptTitle = label(box,"Penghantaran",20,true);
         history = label(box,"",16,false);
         history.setTextIsSelectable(true);
         newer = button(box,"Lebih baharu",v->{offset=Math.max(0,offset-20);refresh();});
         older = button(box,"Lebih lama",v->{offset+=20;refresh();});
+        applyTheme();
+        box.setFocusableInTouchMode(true);
+        box.requestFocus();
         if(state==null) pair(getIntent());
         network.scheduleWithFixedDelay(this::sendNext,0,2,TimeUnit.SECONDS);
+    }
+
+    private android.graphics.drawable.GradientDrawable surface(int color) {
+        android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
+        shape.setColor(color);
+        shape.setCornerRadius(12 * getResources().getDisplayMetrics().density);
+        return shape;
+    }
+
+    private void applyTheme() {
+        int ink = dark ? 0xffedf7f0 : 0xff182e25;
+        int panel = dark ? 0xff23342b : 0xffe3f3e9;
+        screen.setBackgroundColor(dark ? 0xff111916 : 0xfff4f7f3);
+        for (TextView label : themedLabels) label.setTextColor(ink);
+        for (TextView metric : new TextView[]{waiting,received,failed}) {
+            metric.setTextColor(ink);
+            metric.setBackground(surface(panel));
+        }
+        failed.setTextColor(dark ? 0xffffb4aa : 0xff8a342d);
+        photographer.setTextColor(ink);
+        photographer.setHintTextColor(dark ? 0xffa8bdb0 : 0xff4a6457);
+        history.setBackground(surface(panel));
+        for (Button button : themedButtons) {
+            boolean primary = button == usbButton || button == scan && event().isEmpty();
+            button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                primary ? (dark ? 0xffadf4ce : GREEN) : panel));
+            button.setTextColor(primary && !dark ? Color.WHITE : primary ? 0xff153126 : ink);
+        }
+        themeButton.setText(dark ? "Tema Cerah" : "Tema Gelap");
     }
 
     private TextView metric(LinearLayout container) {
@@ -119,6 +170,7 @@ public class Sender extends Activity {
     private TextView label(LinearLayout box,String title,int size,boolean bold) {
         TextView view = new TextView(this);
         view.setText(title);view.setTextSize(size);view.setTextColor(bold?GREEN:0xff32423b);
+        themedLabels.add(view);
         if(bold)view.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         view.setPadding(6,12,6,10);box.addView(view);return view;
     }
@@ -126,7 +178,7 @@ public class Sender extends Activity {
         state.putString("pickerEvent",pickerEvent);super.onSaveInstanceState(state);
     }
     private Button button(LinearLayout box,String label,android.view.View.OnClickListener click) {
-        Button b = new Button(this); b.setText(label); b.setAllCaps(false); b.setTextColor(Color.WHITE); b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(GREEN)); b.setOnClickListener(click); box.addView(b); return b;
+        Button b = new Button(this); b.setText(label); b.setAllCaps(false); b.setTextColor(Color.WHITE); b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(GREEN)); b.setOnClickListener(click); themedButtons.add(b); box.addView(b); return b;
     }
     @Override public void onNewIntent(Intent intent) {super.onNewIntent(intent);setIntent(intent);pair(intent);}
     private String event() {return prefs.getString("event","");}
@@ -168,12 +220,13 @@ public class Sender extends Activity {
                     offset=0;
                     prefs.edit().putString(id+"label",eventLabel).putString("event",id).putString(id+"key",key).putString(id+"host",host).commit();
                     message="Disambungkan ke event pilihan.";
+                    applyTheme();
                     refresh();
                 }).show();
         } catch(Exception e) {invalidQR();}
     }
     private void invalidQR() {
-        Toast.makeText(this,"Gunakan QR pairing photographer pada tab Upload laptop.",Toast.LENGTH_LONG).show();
+        Toast.makeText(this,"Gunakan QR Sambungan Jurugambar pada panel operator.",Toast.LENGTH_LONG).show();
     }
     private void setLabel(TextView view,String text) {
         if(!text.contentEquals(view.getText()))view.setText(text);
@@ -181,11 +234,10 @@ public class Sender extends Activity {
     private void refresh() {
         String id=event();
         boolean paired=!id.isEmpty();
-        setLabel(status,paired?"Event "+prefs.getString(id+"label",id.substring(0,8)):"Sambungkan telefon ke Wi-Fi event dan scan QR pada laptop.");
+        setLabel(status,paired?"Event "+prefs.getString(id+"label",id.substring(0,8)):"Sambung ke Wi-Fi event dan imbas QR daripada operator.");
         for(View view:new View[]{filesButton,usbButton,summary,history,receiptTitle,cameraStatus,photographer,waiting,received,failed})
             view.setVisibility(paired?View.VISIBLE:View.GONE);
-        setLabel(scan,paired?"Scan QR / tukar event":"Scan QR operator");
-        setLabel(usbButton,running?"Henti transfer USB":"Mula transfer USB");
+        setLabel(usbButton,running?"Hentikan Pindahan USB":"Mula Pindahan USB");
         int count=paired?receipts.count(id):0;
         newer.setVisibility(offset>0 && paired?View.VISIBLE:View.GONE);
         older.setVisibility(offset+20<count?View.VISIBLE:View.GONE);

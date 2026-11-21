@@ -186,6 +186,6 @@ document.getElementById("pair-phone").onclick = async () => {
     phoneQR.src = URL.createObjectURL(await response.blob());
     phoneQR.hidden = false;
     status.textContent = settings.prefix+" · "+settings.session+" · "+settings.zone+
-      ". Scan dengan kamera telefon pada Wi-Fi event. Untuk photographer sahaja.";
+      ". Dalam app jurugambar, tekan Imbas QR Operator pada Wi-Fi event.";
   } catch (err) { status.textContent = err.message; }
 };

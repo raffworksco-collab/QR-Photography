@@ -65,6 +65,11 @@ class EventDesk:
         self.root.title("QR Photography · Event")
         self.root.geometry("920x580")
         self.root.minsize(720, 475)
+        if sys.platform == "win32":
+            self.root.state("zoomed")
+            icon = GALLERY / "assets" / "mark.ico"
+            if icon.is_file():
+                self.root.iconbitmap(str(icon))
         self.root.configure(bg="#eff4f0")
         self.path = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "QRPhotography" / "events.json"
         if self.path.exists():
@@ -82,8 +87,14 @@ class EventDesk:
                  font=("Segoe UI", 26, "bold")).pack(anchor="w")
         content = tk.Frame(self.root, bg="#eff4f0", padx=28, pady=16)
         content.pack(fill="both", expand=True)
+        self.content = content
+        self.theme_path = self.path.with_name("theme.txt")
+        self.dark = self.read_theme() == "dark"
+        self.theme_text = tk.StringVar()
+        ttk.Button(banner, textvariable=self.theme_text, command=self.toggle_theme).place(relx=1, x=-12, y=5, anchor="ne")
         style = ttk.Style(self.root)
         style.theme_use("clam")
+        self.style = style
         style.configure("Treeview", rowheight=38, font=("Segoe UI", 10))
         style.configure("Treeview.Heading", font=("Segoe UI", 10, "bold"))
         style.configure("TButton", padding=9, font=("Segoe UI", 10))
@@ -98,9 +109,42 @@ class EventDesk:
         for label, action in (("Buka panel event", self.open_selected), ("Event baharu", lambda: self.add(True)),
                               ("Daftar folder lama", lambda: self.add(False)), ("Hentikan event", self.stop_selected)):
             ttk.Button(actions, text=label, command=action).pack(side="left", padx=(0,8))
-        tk.Label(content, textvariable=self.status, anchor="w", bg="#eff4f0", fg="#124635",
-                 font=("Segoe UI",10), wraplength=650, justify="left").pack(fill="x", pady=(12, 0))
+        self.footer = tk.Label(content, textvariable=self.status, anchor="w", bg="#eff4f0", fg="#124635",
+                 font=("Segoe UI",10), wraplength=650, justify="left")
+        self.footer.pack(fill="x", pady=(12, 0))
+        self.apply_theme()
         self.paint()
+
+    def read_theme(self):
+        try:
+            return self.theme_path.read_text(encoding="utf-8").strip()
+        except OSError:
+            return "light"
+
+    def write_theme(self, value):
+        self.theme_path.parent.mkdir(parents=True, exist_ok=True)
+        self.theme_path.write_text(value, encoding="utf-8")
+
+    def toggle_theme(self):
+        self.dark = not self.dark
+        self.write_theme("dark" if self.dark else "light")
+        self.apply_theme()
+
+    def apply_theme(self):
+        bg, panel, ink = ("#161e1b", "#212c27", "#e1eee7") if self.dark else ("#eff4f0", "#ffffff", "#163c30")
+        self.root.configure(bg=bg)
+        self.content.configure(bg=bg)
+        self.footer.configure(bg=bg, fg=ink)
+        self.style.configure("Treeview", background=panel, fieldbackground=panel, foreground=ink)
+        self.style.configure("Treeview.Heading", background=bg, foreground=ink)
+        self.style.configure("TButton", background=panel, foreground=ink)
+        self.style.map("TButton", background=[("active", "#b9e8d0")], foreground=[("active", "#143b2e")])
+        self.style.configure("TFrame", background=bg)
+        self.theme_text.set("Tema Cerah" if self.dark else "Tema Gelap")
+
+    def active_events(self):
+        return [{"name":server.event_name, "origin":server.origin, "internet":server.gateway_online}
+                for server in self.servers.copy().values()]
 
     def save(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -118,6 +162,10 @@ class EventDesk:
                 self.table.insert("", "end", iid=folder, text=event["name"], values=(state,folder))
 
     def tick(self):
+        dark = self.read_theme() == "dark"
+        if dark != self.dark:
+            self.dark = dark
+            self.apply_theme()
         self.paint()
         self.root.after(1500,self.tick)
 
@@ -170,6 +218,9 @@ class EventDesk:
                 except Exception:
                     close_gallery(server)
                     raise
+                server.operator_events = self.active_events
+                server.read_theme = self.read_theme
+                server.write_theme = self.write_theme
                 self.servers[folder] = server
                 event["port"] = server.server_port
                 self.save()
@@ -181,7 +232,7 @@ class EventDesk:
                 import webbrowser
                 webbrowser.open(server.origin+"/admin.html")
             else:
-                subprocess.Popen([str(edge), "--app="+server.origin+"/admin.html"])
+                subprocess.Popen([str(edge), "--start-maximized", "--app="+server.origin+"/admin.html"])
             self.status.set(f"{event['name']} · {server.origin}")
         except Exception as error:
             self.status.set(str(error))
