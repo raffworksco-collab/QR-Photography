@@ -82,7 +82,11 @@ with TemporaryDirectory() as folder:
     if not find_node("qr-pilot.jpg"):
         tap("Show roots")
         tap("Images")
-        if find_node("QRTest"):tap("QRTest")
+        if find_node("List view"):
+            tap("List view")
+        for attempt in range(4):
+            if find_node("qr-pilot.jpg"):break
+            tap("QRTest")
     if find_node("List view"):
         tap("List view")
     bounds=wait_for(lambda: find_node("qr-pilot.jpg"))
