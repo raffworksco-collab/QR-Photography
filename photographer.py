@@ -64,11 +64,14 @@ def receive(handler):
             original = handler.rfile.read(length)
             if len(original) != length:
                 raise ValueError("Transfer belum lengkap.")
-            with Image.open(BytesIO(original)) as photo:
-                if photo.format != "JPEG" or photo.width * photo.height > 120_000_000:
-                    raise ValueError("JPG tidak disokong.")
-                photo.draft("RGB",(1440,1440))
-                image = ImageOps.exif_transpose(photo).convert("RGB")
+            try:
+                with Image.open(BytesIO(original)) as photo:
+                    if photo.format != "JPEG" or photo.width * photo.height > 60_000_000:
+                        raise ValueError("JPG tidak disokong.")
+                    photo.draft("RGB",(1440,1440))
+                    image = ImageOps.exif_transpose(photo).convert("RGB")
+            except (OSError, Image.DecompressionBombError) as exc:
+                raise ValueError("JPG rosak atau terlalu besar untuk diproses.") from exc
             variants = {"original":original}
             for name, size, quality in (("preview",1440,84),("thumb",480,76)):
                 image.thumbnail((size,size))

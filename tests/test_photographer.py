@@ -36,6 +36,7 @@ class SenderTests(unittest.TestCase):
             path = "/api/photographer/upload"
             self.assertEqual(request(second,path,JPEG,headers)[0],403)
             self.assertEqual(request(first,path,JPEG,{})[0],403)
+            self.assertEqual(request(first,path,b"unreadable",headers)[0],400)
             for status in (201,200):
                 got,data=request(first,path,JPEG,headers)
                 self.assertEqual(got,status,data)
