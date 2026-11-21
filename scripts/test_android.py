@@ -65,7 +65,7 @@ with TemporaryDirectory() as folder:
 
     adb("shell","pm","grant",APP,"android.permission.CAMERA")
     tap("Scan QR / tukar event")
-    wait_for(lambda: "CaptureActivity" in adb("logcat","-d","-s","ActivityTaskManager:I"))
+    wait_for(lambda: "CaptureActivity" in adb("shell","dumpsys","activity","activities"))
     adb("shell","input","keyevent","4")
     adb("push","tests/fixture.jpg","/sdcard/Download/qr-pilot.jpg")
     adb("shell","am","broadcast","-a","android.intent.action.MEDIA_SCANNER_SCAN_FILE","-d","file:///sdcard/Download/qr-pilot.jpg")
