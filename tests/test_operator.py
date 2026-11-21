@@ -13,6 +13,27 @@ def add(store, data=JPEG, hold=False):
                               "pagi","pentas","2026-05-01T10:00","UTHM",hold)
 
 class OperatorTests(unittest.TestCase):
+    def test_event_hero_and_auto_publish(self):
+        from PIL import Image
+        with TemporaryDirectory() as first, TemporaryDirectory() as second:
+            wedding, standard = PhotoStore(first), PhotoStore(second)
+            wedding.set_hero("as-film")
+            add(wedding, hold=None)
+            wedding.set_auto_publish(True)
+            image = BytesIO()
+            Image.new("RGB", (20,20), "red").save(image, "JPEG")
+            self.assertEqual(add(wedding, hold=None), ("UTHM-00001", True))
+            add(wedding, image.getvalue(), hold=None)
+            add(standard, image.getvalue(), hold=None)
+            wedding = PhotoStore(first)
+            self.assertEqual(wedding.search({})["hero"], "as-film")
+            self.assertEqual(standard.search({})["hero"], "default")
+            self.assertTrue(wedding.search({},operator=True)["auto_publish"])
+            self.assertEqual([photo["code"] for photo in wedding.search({})["photos"]], ["UTHM-00002"])
+            self.assertEqual(standard.search({})["total"], 0)
+            wedding.set_auto_publish(False)
+            self.assertEqual(wedding.search({})["total"], 1)
+
     def test_manage_and_reimport(self):
         with TemporaryDirectory() as folder:
             store = PhotoStore(folder)

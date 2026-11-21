@@ -17,8 +17,10 @@ from photo_ai import PhotoAI
 from setup_ai import MODEL
 
 
-def start_gallery(folder, address, port=0, event_name=""):
+def start_gallery(folder, address, port=0, event_name="", hero=None):
     photos = PhotoStore(folder)
+    if hero is not None:
+        photos.set_hero(hero)
     ai = PhotoAI(photos, MODEL)
     server = GalleryServer((address, port), partial(GalleryHandler, directory=str(GALLERY)))
     try:
@@ -169,6 +171,32 @@ class EventDesk:
         self.paint()
         self.root.after(1500,self.tick)
 
+    def choose_hero(self):
+        from tkinter import ttk
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Pilih hero galeri tetamu")
+        dialog.transient(self.root)
+        dialog.resizable(False, False)
+        frame = ttk.Frame(dialog, padding=22)
+        frame.pack()
+        option = tk.StringVar(value="default")
+        result = None
+
+        def confirm():
+            nonlocal result
+            result = option.get()
+            dialog.destroy()
+
+        ttk.Label(frame, text="Hero galeri tetamu", style="TLabel",
+                  font=("Segoe UI", 14, "bold")).pack(anchor="w", pady=(0, 10))
+        for text, value in (("Hero sedia ada", "default"), ("AS Film Studio", "as-film")):
+            ttk.Radiobutton(frame, text=text, variable=option, value=value).pack(anchor="w", pady=5)
+        ttk.Button(frame, text="Teruskan", command=confirm).pack(anchor="e", pady=(12, 0))
+        dialog.bind("<Escape>", lambda _: dialog.destroy())
+        dialog.grab_set()
+        self.root.wait_window(dialog)
+        return result
+
     def add(self, create):
         name = simpledialog.askstring("Event baharu" if create else "Daftar event",
                                       "Nama event", parent=self.root)
@@ -179,7 +207,11 @@ class EventDesk:
         if not chosen:
             return
         folder = Path(chosen).resolve()
+        hero = None
         if create:
+            hero = self.choose_hero()
+            if hero is None:
+                return
             import re
             folder /= re.sub(r'[^\w -]', '', name).strip() or "Event"
             try:
@@ -189,7 +221,7 @@ class EventDesk:
                 return
         key = str(folder)
         if key not in self.events:
-            self.events[key] = {"name":name,"port":0}
+            self.events[key] = {"name":name,"port":0,"hero":hero}
             self.save()
         self.paint()
         self.table.selection_set(key)
@@ -208,11 +240,11 @@ class EventDesk:
                     raise ValueError("Folder event tidak dijumpai.")
                 self.address = self.address if self.servers else detect_ip()
                 try:
-                    server = start_gallery(folder,self.address,event["port"],event["name"])
+                    server = start_gallery(folder,self.address,event["port"],event["name"],event.get("hero"))
                 except OSError:
                     if not event["port"]:
                         raise
-                    server = start_gallery(folder,self.address,0,event["name"])
+                    server = start_gallery(folder,self.address,0,event["name"],event.get("hero"))
                 try:
                     start_link(server)
                 except Exception:

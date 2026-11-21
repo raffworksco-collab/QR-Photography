@@ -83,7 +83,7 @@ def receive(handler):
                 image.save(buf,"JPEG",quality=quality)
                 variants[name] = buf.getvalue()
             code, duplicate = handler.server.photos.import_photo(
-                variants,session,zone,datetime.now().strftime("%Y-%m-%dT%H:%M"),prefix,hold=True,photographer=credit)
+                variants,session,zone,datetime.now().strftime("%Y-%m-%dT%H:%M"),prefix,hold=None,photographer=credit)
         finally:
             slots.release()
         return handler.send_json({"event":event,"code":code,"duplicate":duplicate},200 if duplicate else 201)

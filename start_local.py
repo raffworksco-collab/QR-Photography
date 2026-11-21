@@ -222,6 +222,9 @@ class GalleryHandler(SimpleHTTPRequestHandler):
                     from primary import choose
                     choose(self.server)
                     return self.send_json({"ok":True})
+                if data.get("action") == "auto_publish":
+                    self.server.photos.set_auto_publish(data.get("enabled"))
+                    return self.send_json({"auto_publish":data["enabled"]})
                 if data.get("action") == "generate":
                     if not getattr(self.server, "ai", None):
                         raise ValueError("AI belum aktif. Jalankan Setup-AI.bat.")
@@ -243,11 +246,13 @@ class GalleryHandler(SimpleHTTPRequestHandler):
             variants = {name: data[name].get_payload(decode=True) for name in VARIANTS}
             if len(variants["original"]) > 40 * 1024 * 1024:
                 raise ValueError("Had JPG asal ialah 40 MB.")
-            code, duplicate = self.server.photos.import_photo(
+            hold = data["hold"].get_content().strip() if "hold" in data else ""
+            code, duplicate, visible = self.server.photos.import_photo(
                 variants, data["session"].get_content().strip(), data["zone"].get_content().strip(),
                 data["fallback"].get_content().strip(),
                 data["prefix"].get_content() if "prefix" in data else "KON",
-                "hold" in data and data["hold"].get_content().strip()=="yes",
+                hold == "yes" if hold != "event" else None,
+                include_visibility=True,
             )
         except (KeyError, ValueError, TypeError) as error:
             self.send_json({"error": str(error) if isinstance(error, ValueError) else "Data batch tidak lengkap."}, 400)
@@ -256,7 +261,7 @@ class GalleryHandler(SimpleHTTPRequestHandler):
             self.send_json({"error": "Storan gagal. Semak ruang disk dan cuba semula."}, 503)
             return
 
-        self.send_json({"code": code, "duplicate": duplicate}, 200 if duplicate else 201)
+        self.send_json({"code": code, "duplicate": duplicate, **({"visible":visible} if hold == "event" else {})}, 200 if duplicate else 201)
 
 
 def main():

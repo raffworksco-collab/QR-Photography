@@ -24,7 +24,9 @@ def dispatch(server, command, body):
     path = command["path"]
     status, filename = 200, ""
     if path == "api/photos":
-        data = json.dumps(server.photos.search(dict(parse_qsl(command["query"],keep_blank_values=True)))).encode()
+        result = server.photos.search(dict(parse_qsl(command["query"],keep_blank_values=True)))
+        result["event_name"] = getattr(server, "event_name", "")
+        data = json.dumps(result).encode()
     elif path == "event-qr.svg":
         data = server.event_qr
     elif path == "api/selfie":

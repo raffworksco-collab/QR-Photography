@@ -105,6 +105,8 @@ class PhotoStore:
             db.execute("CREATE TABLE IF NOT EXISTS faces(photo INTEGER NOT NULL, vector BLOB NOT NULL)")
             db.execute("CREATE INDEX IF NOT EXISTS faces_photo ON faces(photo)")
             db.execute("CREATE INDEX IF NOT EXISTS analysis_queue ON photos(analysis,id)")
+            db.execute("CREATE TABLE IF NOT EXISTS event_settings(id INTEGER PRIMARY KEY CHECK(id=1), hero TEXT NOT NULL, auto_publish INTEGER NOT NULL)")
+            db.execute("INSERT OR IGNORE INTO event_settings VALUES(1,'default',0)")
             db.execute("CREATE TABLE IF NOT EXISTS discarded(digest TEXT PRIMARY KEY)")
         self.cleanup()
 
@@ -129,7 +131,19 @@ class PhotoStore:
     def connect(self):
         return sqlite3.connect(self.database, timeout=20)
 
-    def import_photo(self, variants, session, zone, fallback, prefix="KON", hold=False, photographer=""):
+    def set_hero(self, hero):
+        if hero not in ("default","as-film"):
+            raise ValueError("Pilihan hero tidak sah.")
+        with closing(self.connect()) as db, db:
+            db.execute("UPDATE event_settings SET hero=? WHERE id=1", (hero,))
+
+    def set_auto_publish(self, enabled):
+        if type(enabled) is not bool:
+            raise ValueError("Pilihan auto-publish tidak sah.")
+        with closing(self.connect()) as db, db:
+            db.execute("UPDATE event_settings SET auto_publish=? WHERE id=1", (enabled,))
+
+    def import_photo(self, variants, session, zone, fallback, prefix="KON", hold=False, photographer="", include_visibility=False):
         prefix = prefix.strip().upper()
         if not re.fullmatch(PREFIX_PATTERN, prefix, re.ASCII):
             raise ValueError("Kod utama mesti bermula dengan huruf A–Z dan mengandungi maksimum 12 huruf atau angka.")
@@ -142,9 +156,13 @@ class PhotoStore:
         digest = sha256(original).hexdigest()
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            existing = db.execute("SELECT prefix, sequence FROM photos WHERE digest = ?", (digest,)).fetchone()
+            existing = db.execute("SELECT prefix, sequence, visible FROM photos WHERE digest = ?", (digest,)).fetchone()
             if existing:
-                return format_code(*existing), True
+                code = format_code(*existing[:2])
+                return (code, True, bool(existing[2])) if include_visibility else (code, True)
+
+            if hold is None:
+                hold = not db.execute("SELECT auto_publish FROM event_settings WHERE id=1").fetchone()[0]
 
             timestamp = capture_datetime(original)
             if timestamp is None:
@@ -166,7 +184,8 @@ class PhotoStore:
                 (self.allocate(db, "#id"), digest, timestamp.isoformat(), timestamp.hour * 60 + timestamp.minute,
                  session, zone, prefix, sequence, int(not hold), photographer),
             )
-            return format_code(prefix, sequence), False
+            code = format_code(prefix, sequence)
+            return (code, False, not hold) if include_visibility else (code, False)
 
     def search(self, params, operator=False):
         query = params.get("q", "").strip().upper()
@@ -220,7 +239,10 @@ class PhotoStore:
                                         (photo["number"],)).fetchone()
                     photo.update(zip(("captured","visible","analysis","flags","retouched","photographer"), detail))
             result = {"total": total, "page": page, "photos": photos}
+            hero, auto_publish = db.execute("SELECT hero,auto_publish FROM event_settings WHERE id=1").fetchone()
+            result["hero"] = hero
             if operator:
+                result["auto_publish"] = bool(auto_publish)
                 result["photographers"] = [row[0] for row in db.execute(
                     "SELECT DISTINCT photographer FROM photos WHERE photographer != '' ORDER BY photographer COLLATE NOCASE")]
         return result

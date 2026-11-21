@@ -49,6 +49,20 @@ class BrowserTests(unittest.TestCase):
                 expect(admin.locator("body")).to_have_attribute("data-theme","dark")
                 admin.reload()
                 expect(admin.locator("body")).to_have_attribute("data-theme","dark")
+                admin.locator("#tab-review").click()
+                admin.locator("#auto-publish").check()
+                admin.get_by_text("Auto-publish dihidupkan.").wait_for()
+                admin.reload()
+                admin.locator("#tab-review").click()
+                expect(admin.locator("#auto-publish")).to_be_checked()
+                admin.locator("#auto-publish").uncheck()
+                admin.get_by_text("Gambar baharu akan ditahan untuk semakan.",exact=True).wait_for()
+                server.photos.set_hero("as-film")
+                server.event_name = "Majlis Perkahwinan"
+                mobile.reload()
+                expect(mobile.get_by_role("heading",name="Majlis Perkahwinan")).to_be_visible()
+                expect(mobile.get_by_role("img",name="AS Film Studio")).to_be_visible()
+                assert mobile.get_by_role("img",name="AS Film Studio").evaluate("img => img.decode().then(() => img.naturalWidth)") > 0
                 admin.locator("#show-event-qr").click()
                 for kind in ("event", "main"):
                     admin.locator("#qr-kind").select_option(kind)

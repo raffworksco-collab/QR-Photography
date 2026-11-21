@@ -19,6 +19,26 @@
     finally {el("set-primary").disabled = false;}
   };
   const msg = el("manage-message");
+  const autoPublish = el("auto-publish");
+  let savingAutoPublish = false;
+  autoPublish.onchange = async () => {
+    const enabled = autoPublish.checked;
+    savingAutoPublish = true;
+    autoPublish.disabled = true;
+    ++revision;
+    const status = el("auto-publish-status");
+    try {
+      const data = await post({action:"auto_publish",enabled});
+      autoPublish.checked = data.auto_publish;
+      status.textContent = data.auto_publish ? "Auto-publish dihidupkan." : "Gambar baharu akan ditahan untuk semakan.";
+    } catch (err) {
+      status.textContent = "Tetapan belum disahkan. Muat semula untuk semak.";
+      return;
+    } finally {
+      savingAutoPublish = false;
+    }
+    autoPublish.disabled = false;
+  };
   let page = 1, compareId, revision = 0;
   const selections = () => [...el("manage-list").querySelectorAll("input:checked")].map(x => Number(x.value));
   const countSelection = () => {el("selection-count").textContent = selections().length + " dipilih";};
@@ -36,6 +56,10 @@
     if (!r.ok) throw Error("Senarai gagal dimuatkan.");
     const data = await r.json();
     if (current !== revision) return;
+    if (!savingAutoPublish) {
+      autoPublish.checked = data.auto_publish === true;
+      autoPublish.disabled = false;
+    }
     page = data.page;
     if (data.event_name) {
       el("event-name").textContent = data.event_name;

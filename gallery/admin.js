@@ -121,8 +121,8 @@ async function runBatch(pending) {
     for (const entry of pending) {
       updateEntry(entry, "working", "Sedang diproses");
       try {
-        const { code, duplicate } = await sendPhoto(entry);
-        updateEntry(entry, duplicate ? "duplicate" : "live", `${code} · ${duplicate ? "Sudah ada" : entry.metadata.hold ? "Ditahan" : "Live"}`);
+        const { code, duplicate, visible } = await sendPhoto(entry);
+        updateEntry(entry, duplicate ? "duplicate" : "live", `${code} · ${duplicate ? "Sudah ada" : visible ? "Live" : "Ditahan"}`);
       } catch (error) {
         updateEntry(entry, "failed", error.message);
       }
@@ -142,7 +142,8 @@ form.addEventListener("submit", (event) => {
   event.preventDefault();
   if (!selectedFiles.length) return;
   const data = new FormData(form);
-  const metadata = Object.fromEntries(["session", "zone", "fallback", "prefix", "hold"].map((name) => [name, data.get(name)]));
+  const metadata = Object.fromEntries(["session", "zone", "fallback", "prefix"].map((name) => [name, data.get(name)]));
+  metadata.hold = "event";
   entries = selectedFiles.map((file) => ({
     file, metadata, path: file.webkitRelativePath || file.name,
     status: "waiting", row: document.createElement("li")

@@ -122,6 +122,19 @@ async function render() {
   }
   if (version !== renderVersion) return;
   renderPending = false;
+  if (result.hero === "as-film") {
+    const hero = document.querySelector(".hero");
+    if (!hero.classList.contains("hero-studio")) {
+      hero.classList.add("hero-studio");
+      const brand = hero.querySelector(".hero-studio-logo");
+      brand.hidden = false;
+      const logo = brand.querySelector("img");
+      logo.src = logo.dataset.src;
+      hero.querySelector("#event-title").textContent = result.event_name || "Galeri Perkahwinan";
+      hero.querySelector(".hero-kicker").textContent = "Galeri perkahwinan";
+      hero.querySelector(".event-meta").hidden = true;
+    }
+  }
   const { photos: page, total } = result;
   state.page = result.page;
   pagePhotos = new Map(page.map((photo) => [photo.number, photo]));

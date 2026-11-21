@@ -83,7 +83,6 @@
             </select></div>
           </div>
         </div>
-        <label><input type="checkbox" name="hold" value="yes"> Tahan batch untuk review sebelum publish</label>
         <button class="button button-dark" id="upload" type="submit">Upload JPG</button>
         <button class="button button-outline" id="retry" type="button" hidden>Cuba semula yang gagal</button>
       </div>
@@ -96,6 +95,11 @@
     </section>
     </div><section class="gallery-section" id="manage" hidden>
       <h2>Urus galeri</h2>
+      <div class="publish-settings">
+        <label><input type="checkbox" id="auto-publish" disabled> Auto-publish gambar baharu</label>
+        <p>Apabila dihidupkan, gambar baharu terus muncul dalam galeri tetamu. Gambar yang sudah ditahan kekal untuk semakan.</p>
+        <p id="auto-publish-status" role="status"></p>
+      </div>
       <div class="manage-controls publish-bar"><span id="selection-count" aria-live="polite">0 dipilih</span><button class="button button-dark" data-action="publish">Terbitkan pilihan</button><button data-action="hold">Tahan pilihan</button><p role="status" aria-live="polite" id="manage-message"></p></div>
       <div class="manage-controls">
         <input id="mq" type="search" placeholder="Cari kod foto" aria-label="Kod foto">
