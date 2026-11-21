@@ -35,6 +35,12 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
                                 if (await r.json())["gallery"]=="online":
                                     break
                             await asyncio.sleep(.15)
+                        async with client.get(url) as r:
+                            self.assertEqual(r.status,200)
+                            self.assertIn("hero-studio-logo",await r.text())
+                        async with client.get(url+"assets/as-film-studio.jpg") as r:
+                            self.assertEqual(r.status,200)
+                            self.assertTrue((await r.read()).startswith(b"\xff\xd8\xff"))
                         async with client.get(url+"api/photos") as r:
                             self.assertEqual((await r.json())["total"],1)
                         async with client.get(url+"media/1/original.jpg") as r:
