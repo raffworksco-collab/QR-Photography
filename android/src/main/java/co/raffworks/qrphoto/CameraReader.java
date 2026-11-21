@@ -75,7 +75,7 @@ final class CameraReader {
                                 long length=info.getCompressedSizeLong();
                                 if(length==0)continue;
                                 if(length>40L*1024*1024)throw new IOException("JPG melebihi 40 MiB: "+name);
-                                app.spool(event,file->{
+                                app.spool(event,info.getName(),file->{
                                     if(!mtp.importFile(handle,file.getAbsolutePath()) || file.length()!=length)
                                         throw new IOException("Bacaan JPG tidak lengkap: "+name);
                                 });

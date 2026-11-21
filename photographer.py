@@ -36,7 +36,7 @@ def pair(handler):
             db.execute("UPDATE photographer SET prefix=?,session=?,zone=? WHERE id=1", (prefix,session,zone))
             event, token = db.execute("SELECT event,token FROM photographer WHERE id=1").fetchone()
         from start_local import qr_svg
-        return handler.send_data(qr_svg(f"{server.origin}/photographer.html#{event}/{token}"), "image/svg+xml")
+        return handler.send_data(qr_svg(f"{server.origin}/photographer.html?prefix={prefix}#{event}/{token}"), "image/svg+xml")
     except (KeyError, AttributeError, TypeError, ValueError):
         return handler.send_json({"error":"Semak prefix, sesi dan zon."},400)
 

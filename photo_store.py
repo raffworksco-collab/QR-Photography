@@ -241,11 +241,15 @@ class PhotoStore:
             raise ValueError("Semak kod utama, sesi dan zon.")
         timestamp = datetime.strptime(captured, "%Y-%m-%dT%H:%M") if captured else None
         codes = []
+        failures = {}
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             for number in sorted(set(ids)):
                 row = db.execute("SELECT prefix,sequence,digest FROM photos WHERE id=?", (number,)).fetchone()
                 if not row:
+                    if action == "publish":
+                        failures[number] = "Gambar sudah tiada dalam galeri."
+                        continue
                     raise ValueError("Pilihan berubah. Muat semula senarai.")
                 old, seq, digest = row
                 if action == "delete":
@@ -253,6 +257,13 @@ class PhotoStore:
                     db.execute("DELETE FROM photos WHERE id=?", (number,))
                     db.execute("INSERT OR IGNORE INTO discarded VALUES (?)", (digest,))
                 elif action in ("hold", "publish"):
+                    if action == "publish":
+                        retouched = db.execute("SELECT retouched FROM photos WHERE id=?", (number,)).fetchone()[0]
+                        stem = "retouch-" if retouched else ""
+                        if not all((self.files/digest/f"{stem}{variant}.jpg").is_file() for variant in VARIANTS):
+                            failures[number] = "Fail JPG galeri tidak lengkap."
+                            continue
+                        codes.append(format_code(old, seq))
                     db.execute("UPDATE photos SET visible=? WHERE id=?", (int(action=="publish"), number))
                 elif action in ("retouch", "original"):
                     if action=="retouch" and not all((self.files/digest/f"retouch-{v}.jpg").is_file() for v in VARIANTS):
@@ -273,4 +284,4 @@ class PhotoStore:
                 raise ValueError("Kod berubah. Semak pratonton semula.")
         if action == "delete":
             self.cleanup()
-        return {"codes": codes}
+        return {"codes": codes, "failures": failures} if action == "publish" else {"codes": codes}

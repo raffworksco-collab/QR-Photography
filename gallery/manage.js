@@ -75,6 +75,25 @@
       if (!confirm("Simpan perubahan untuk "+ids.length+" gambar?\n"+data.codes.join(", "))) return;
     }
     if (action==="delete" && !confirm("Padam "+ids.length+" gambar, salinan galeri dan indeks wajahnya?")) return;
+    if (action === "publish") {
+      const labels = new Map([...el("manage-list").querySelectorAll("input:checked")].map(input => [input.value,input.getAttribute("aria-label")]));
+      b.disabled = true;
+      msg.textContent = "Sedang menerbitkan " + ids.length + " gambar…";
+      try {
+        const result = await post(data);
+        const failed = Object.entries(result.failures);
+        msg.textContent = result.codes.length + " daripada " + ids.length + " gambar berjaya diterbitkan." +
+          (result.codes.length ? " Live · " + result.codes.join(", ") : "") +
+          failed.map(([id,reason]) => " " + labels.get(id) + " · " + reason).join("");
+        try {
+          await refresh();
+          el("manage-list").querySelectorAll("input").forEach(input => input.checked = Object.hasOwn(result.failures,input.value));
+        } catch {msg.textContent += " Senarai belum dimuat semula.";}
+      } catch (err) {
+        msg.textContent = "Keputusan publish belum disahkan. " + err.message + " Semak senarai atau cuba lagi.";
+      } finally {b.disabled = false;}
+      return;
+    }
     await post(data); msg.textContent = "Dikemaskini · "+ids.length+" gambar"; await refresh();
   }));
   for (const action of ["original","retouch"]) el("use-"+action).onclick = safely(async () => {

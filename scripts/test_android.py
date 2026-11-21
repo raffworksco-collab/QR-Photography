@@ -14,7 +14,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from photo_store import PhotoStore
 from start_local import GalleryHandler, GALLERY
 
-APP = "co.raffworks.qrphoto"
+APP = "co.raffworks.qrphoto.pilot"
 
 
 def adb(*args):
@@ -53,11 +53,29 @@ with TemporaryDirectory() as folder:
         adb("shell","input","tap",str((x+r)//2),str((y+b)//2))
         time.sleep(1)
     pair(1)
+    def find_node(label):
+        return next((n.get("bounds") for n in screen().iter("node")
+                     if label in (n.get("text"), n.get("content-desc"))),None)
+
+    def tap(label):
+        x,y,r,b=map(int,re.findall(r"\d+",wait_for(lambda: find_node(label))))
+        adb("shell","input","tap",str((x+r)//2),str((y+b)//2))
+
+    adb("shell","pm","grant",APP,"android.permission.CAMERA")
+    tap("Scan QR / tukar event")
+    wait_for(lambda: "CaptureActivity" in adb("shell","dumpsys","activity","activities"))
+    adb("shell","input","keyevent","4")
+    adb("push","tests/fixture.jpg","/sdcard/Download/qr-pilot.jpg")
+    adb("shell","am","broadcast","-a","android.intent.action.MEDIA_SCANNER_SCAN_FILE","-d","file:///sdcard/Download/qr-pilot.jpg")
+    tap("Pilih JPG telefon")
+    if not find_node("qr-pilot.jpg"):
+        tap("Show roots")
+        tap("Downloads")
+    tap("qr-pilot.jpg")
+    def shown(text):
+        return any(text in n.get("text","") for n in screen().iter("node"))
+    wait_for(lambda: shown("qr-pilot.jpg") and shown("Menunggu sambungan laptop"))
     dest="files/"+event
-    adb("push","tests/fixture.jpg","/data/local/tmp/sender.jpg")
-    adb("shell",f"run-as {APP} mkdir -p {dest}")
-    for i in range(2):
-        subprocess.run(["adb","shell",f"cat /data/local/tmp/sender.jpg | run-as {APP} sh -c 'cat > {dest}/{i}.jpg'"],check=True)
     adb("shell","am","force-stop",APP)
     Thread(target=server.serve_forever,daemon=True).start()
     try:
@@ -65,7 +83,7 @@ with TemporaryDirectory() as folder:
         wait_for(lambda: photos.search({},operator=True)["total"]==1)
         wait_for(lambda: not adb("shell",f"run-as {APP} ls {dest}"))
         assert photos.search({})["total"]==0
-        assert any("UTHM-00001" in n.get("text","") for n in screen().iter("node"))
+        wait_for(lambda: shown("Diterima laptop · UTHM-00001") and shown("qr-pilot.jpg"))
     finally:
         server.shutdown()
         server.server_close()

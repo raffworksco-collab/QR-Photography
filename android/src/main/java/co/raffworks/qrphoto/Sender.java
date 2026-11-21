@@ -5,6 +5,12 @@ import android.content.*;
 import android.hardware.usb.*;
 import android.mtp.*;
 import android.net.Uri;
+import android.database.Cursor;
+import android.provider.OpenableColumns;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import com.google.zxing.integration.android.IntentIntegrator;
+import com.google.zxing.integration.android.IntentResult;
 import android.os.*;
 import android.view.*;
 import android.widget.*;
@@ -16,7 +22,12 @@ import java.util.concurrent.*;
 
 public class Sender extends Activity {
     private SharedPreferences prefs;
-    private TextView status, cameraStatus;
+    private TextView status, cameraStatus, history, summary, receiptTitle;
+    private Button scan, older, newer;
+    private Receipts receipts;
+    private int offset;
+    private String pickerEvent;
+    private static final int GREEN = 0xff174c3c;
     private Button usbButton, filesButton;
     private final ScheduledExecutorService network = Executors.newSingleThreadScheduledExecutor();
     private final ExecutorService input = Executors.newSingleThreadExecutor();
@@ -38,31 +49,51 @@ public class Sender extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(box);
         setContentView(scroll);
-        status = new TextView(this);
-        cameraStatus = new TextView(this);
-        box.addView(status);
+        receipts = new Receipts(this);
+        pickerEvent = state == null ? null : state.getString("pickerEvent");
+        box.setBackgroundColor(0xfff7f7f2);
+        getWindow().setStatusBarColor(GREEN);
+        android.graphics.Rect insets = new android.graphics.Rect();
+        box.setOnApplyWindowInsetsListener((v,w)->{
+            insets.set(w.getSystemWindowInsetLeft(),w.getSystemWindowInsetTop(),w.getSystemWindowInsetRight(),w.getSystemWindowInsetBottom());
+            v.setPadding(gap+insets.left,gap+insets.top,gap+insets.right,gap+insets.bottom);
+            return w;
+        });
+        label(box,"QR Photographer",28,true);
+        status = label(box,"",17,true);
+        scan = button(box,"Scan QR operator",v -> new IntentIntegrator(this)
+            .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE).setPrompt("Halakan kamera pada QR pairing operator")
+            .setBeepEnabled(false).setOrientationLocked(false).initiateScan());
         usbButton = button(box,"Mula transfer USB",v -> startUSB());
-        filesButton = button(box,"Uji dengan JPG telefon",v -> {
+        filesButton = button(box,"Pilih JPG telefon",v -> {
+            pickerEvent = event();
             Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/jpeg");
+            pick.addCategory(Intent.CATEGORY_OPENABLE);
             pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
             startActivityForResult(pick,1);
         });
-        button(box,"Cuba hantar semula",v -> {
-            String id = event();
-            if (id.isEmpty()) return;
-            for (File file : list(id,".failed")) {
-                file.renameTo(new File(dir(id),file.getName().replace(".failed",".jpg")));
-            }
-            network.execute(this::sendNext);
-        });
-        box.addView(cameraStatus);
-        cameraStatus.setText("Biarkan app terbuka sepanjang transfer.");
-        pair(getIntent());
+        cameraStatus = label(box,"",14,false);
+        summary = label(box,"",16,true);
+        receiptTitle = label(box,"Penghantaran",20,true);
+        history = label(box,"",16,false);
+        history.setTextIsSelectable(true);
+        newer = button(box,"Lebih baharu",v->{offset=Math.max(0,offset-20);refresh();});
+        older = button(box,"Lebih lama",v->{offset+=20;refresh();});
+        if(state==null) pair(getIntent());
         network.scheduleWithFixedDelay(this::sendNext,0,2,TimeUnit.SECONDS);
     }
 
+    private TextView label(LinearLayout box,String title,int size,boolean bold) {
+        TextView view = new TextView(this);
+        view.setText(title);view.setTextSize(size);view.setTextColor(bold?GREEN:0xff32423b);
+        if(bold)view.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        view.setPadding(6,12,6,10);box.addView(view);return view;
+    }
+    @Override protected void onSaveInstanceState(Bundle state) {
+        state.putString("pickerEvent",pickerEvent);super.onSaveInstanceState(state);
+    }
     private Button button(LinearLayout box,String label,android.view.View.OnClickListener click) {
-        Button b = new Button(this); b.setText(label); b.setOnClickListener(click); box.addView(b); return b;
+        Button b = new Button(this); b.setText(label); b.setAllCaps(false); b.setTextColor(Color.WHITE); b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(GREEN)); b.setOnClickListener(click); box.addView(b); return b;
     }
     @Override public void onNewIntent(Intent intent) {super.onNewIntent(intent);setIntent(intent);pair(intent);}
     private String event() {return prefs.getString("event","");}
@@ -73,7 +104,18 @@ public class Sender extends Activity {
     }
     private void pair(Intent intent) {
         Uri uri = intent.getData();
-        if (uri==null || !"qrphoto".equals(uri.getScheme()) || !"pair".equals(uri.getHost())) return;
+        if(uri==null)return;
+        if("http".equals(uri.getScheme()) && "/photographer.html".equals(uri.getPath())) {
+            String fragment=uri.getFragment();
+            if(fragment==null || !fragment.matches("[0-9a-f]{32}/[0-9a-f]{64}")) {invalidQR();return;}
+            String[] parts=fragment.split("/");
+            String label=uri.getQueryParameter("prefix");
+            uri=new Uri.Builder().scheme("qrphoto").authority("pair").appendPath(parts[0])
+                .appendQueryParameter("key",parts[1]).appendQueryParameter("host","http://"+uri.getEncodedAuthority())
+                .appendQueryParameter("prefix",label==null?"":label).build();
+        }
+        if(!"qrphoto".equals(uri.getScheme()) || !"pair".equals(uri.getHost())){invalidQR();return;}
+        String tag=uri.getQueryParameter("prefix");
         try {
             String id=uri.getLastPathSegment(), key=uri.getQueryParameter("key"), host=uri.getQueryParameter("host");
             URL url=new URL(host);
@@ -83,24 +125,35 @@ public class Sender extends Activity {
                     || !host.equals("http://"+url.getHost()+":"+url.getPort())) throw new IOException();
             if (prefs.contains(id+"key") && !key.equals(prefs.getString(id+"key",""))) throw new IOException();
             new AlertDialog.Builder(this).setTitle("Pair dengan laptop?")
-                .setMessage(host+"\nEvent "+id.substring(0,8))
+                .setMessage(host+"\nEvent "+(tag!=null && tag.matches("[A-Z][A-Z0-9]{0,11}")?tag:id.substring(0,8)))
                 .setNegativeButton("Batal",null).setPositiveButton("Pair",(d,w)->{
                     stopUSB();
-                    prefs.edit().putString("event",id).putString(id+"key",key).putString(id+"host",host).commit();
+                    offset=0;
+                    prefs.edit().putString(id+"label",tag!=null && tag.matches("[A-Z][A-Z0-9]{0,11}")?tag:id.substring(0,8)).putString("event",id).putString(id+"key",key).putString(id+"host",host).commit();
                     message="Disambungkan ke event pilihan.";
                     refresh();
                 }).show();
-        } catch(Exception e) {message="QR tidak sah. Scan QR pairing daripada laptop.";}
+        } catch(Exception e) {invalidQR();}
+    }
+    private void invalidQR() {
+        Toast.makeText(this,"Gunakan QR pairing photographer pada tab Upload laptop.",Toast.LENGTH_LONG).show();
     }
     private void refresh() {
         String id=event();
-        filesButton.setEnabled(!id.isEmpty());
-        usbButton.setEnabled(!id.isEmpty());
+        boolean paired=!id.isEmpty();
+        status.setText(paired?"Event "+prefs.getString(id+"label",id.substring(0,8)):"Sambungkan telefon ke Wi-Fi event dan scan QR pada laptop.");
+        for(View view:new View[]{filesButton,usbButton,summary,history,receiptTitle,cameraStatus})
+            view.setVisibility(paired?View.VISIBLE:View.GONE);
+        scan.setText(paired?"Scan QR / tukar event":"Scan QR operator");
         usbButton.setText(running?"Henti transfer USB":"Mula transfer USB");
-        status.setText(id.isEmpty()?"Scan QR pairing dengan kamera telefon pada Wi-Fi event.":
-            "Event "+id.substring(0,8)+" · "+prefs.getString(id+"host","")+"\nMenunggu "+list(id,".jpg").length+
-            " · Diterima laptop "+prefs.getInt(id+"count",0)+" · Gagal "+list(id,".failed").length+
-            "\nKod terakhir "+prefs.getString(id+"code","–")+"\n"+message);
+        int count=paired?receipts.count(id):0;
+        newer.setVisibility(offset>0 && paired?View.VISIBLE:View.GONE);
+        older.setVisibility(offset+20<count?View.VISIBLE:View.GONE);
+        if(!paired)return;
+        summary.setText("Menunggu "+list(id,".jpg").length+"   ·   Diterima laptop "+prefs.getInt(id+"count",0)+"\n"+message);
+        String rows=receipts.page(id,offset);
+        if(rows.isEmpty())rows="Belum ada JPG untuk event ini.";
+        if(!history.getText().toString().equals(rows))history.setText(rows);
     }
     private final Runnable ticker=new Runnable(){public void run(){if(active){refresh();handler.postDelayed(this,1500);}}};
     @Override public void onResume(){super.onResume();active=true;ticker.run();}
@@ -108,26 +161,58 @@ public class Sender extends Activity {
     @Override public void onDestroy(){stopUSB();network.shutdownNow();input.shutdown();super.onDestroy();}
     @Override protected void onActivityResult(int req,int result,Intent data) {
         super.onActivityResult(req,result,data);
+        IntentResult scanResult=IntentIntegrator.parseActivityResult(req,result,data);
+        if(scanResult!=null) {
+            if(scanResult.getContents()!=null)pair(new Intent(Intent.ACTION_VIEW,Uri.parse(scanResult.getContents())));
+            return;
+        }
         if(req!=1 || result!=RESULT_OK || data==null) return;
         ArrayList<Uri> uris=new ArrayList<>();
         if(data.getClipData()!=null) for(int i=0;i<data.getClipData().getItemCount();i++) uris.add(data.getClipData().getItemAt(i).getUri());
         else if(data.getData()!=null) uris.add(data.getData());
-        String id=event();
+        String id=pickerEvent==null?event():pickerEvent;
+        if(id.isEmpty() || uris.isEmpty())return;
+        offset=0;
+        message=uris.size()+" JPG dipilih.";
+        Toast.makeText(this,message,Toast.LENGTH_SHORT).show();
+        refresh();
         input.execute(()->{
-            for(Uri uri:uris) try(InputStream in=getContentResolver().openInputStream(uri)){
-                spool(id,(file)->{try(OutputStream out=new FileOutputStream(file)){copy(in,out,LIMIT);}});
-            } catch(Exception e){message="Tak dapat masukkan JPG: "+e.getMessage();}
+            for(Uri uri:uris) {
+                String name="JPG pilihan";
+                try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
+                    if(c!=null && c.moveToFirst() && c.getString(0)!=null)name=c.getString(0);
+                } catch(RuntimeException ignored) {}
+                try {
+                    spool(id,name,file->{
+                        try(InputStream in=getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(file)){
+                            if(in==null)throw new IOException("Fail tidak dapat dibuka.");
+                            copy(in,out,LIMIT);
+                        }
+                    });
+                } catch(Exception e){message="Semak resit JPG yang gagal.";}
+            }
         });
     }
     interface Writer {void write(File target) throws IOException;}
-    void spool(String id,Writer writer) throws IOException {
+    void spool(String id,String name,Writer writer) throws IOException {
+        String item=String.format(Locale.US,"%013d-%s.jpg",System.currentTimeMillis(),UUID.randomUUID());
+        receipts.add(id,item,name);
+        try {
+            saveCapture(id,item,writer);
+        } catch(IOException | RuntimeException e) {
+            receipts.state(id,item,"Gagal · "+e.getMessage()+" Pilih JPG semula.");
+            throw e;
+        }
+    }
+    private void saveCapture(String id,String item,Writer writer) throws IOException {
         File folder=dir(id);
         if(!folder.isDirectory() && !folder.mkdirs()) throw new IOException("Storan tidak tersedia.");
         File tmp=File.createTempFile("capture",".part",folder);
         try {
             writer.write(tmp);
             if(tmp.length()==0 || tmp.length()>LIMIT) throw new IOException("JPG kosong atau melebihi 40 MiB.");
-            File dest=new File(folder,String.format(Locale.US,"%013d-%s.jpg",System.currentTimeMillis(),UUID.randomUUID()));
+            receipts.state(id,item,"Menunggu penghantaran");
+            File dest=new File(folder,item);
             if(!tmp.renameTo(dest)) throw new IOException("Gagal menyimpan queue.");
         } finally {tmp.delete();}
     }
@@ -142,6 +227,7 @@ public class Sender extends Activity {
         Arrays.sort(files);
         for(File file:files){
             if(!event().equals(id) || Thread.currentThread().isInterrupted())return;
+            String item=file.getName();
             HttpURLConnection c=null;
             try {
                 c=(HttpURLConnection)new URL(prefs.getString(id+"host","")+"/api/photographer/upload").openConnection();
@@ -151,23 +237,27 @@ public class Sender extends Activity {
                 c.setRequestProperty("Content-Type","image/jpeg");
                 c.setRequestProperty("Authorization","Bearer "+prefs.getString(id+"key",""));
                 c.setRequestProperty("X-QR-Event",id);
+                c.connect();
+                receipts.state(id,item,"Menghantar ke laptop");
                 try(InputStream in=new FileInputStream(file);OutputStream out=c.getOutputStream()){copy(in,out,LIMIT);}
                 int code=c.getResponseCode();
                 if(code==400 || code==413 || code==415){
                     if(!file.renameTo(new File(dir(id),file.getName().replace(".jpg",".failed"))))return;
-                    message="JPG ditolak oleh laptop ("+code+").";continue;
+                    String reason=code==413?"JPG melebihi had saiz.":"JPG rosak atau format tidak disokong.";
+                    receipts.state(id,item,"Gagal · "+reason+" Pilih JPG lain.");continue;
                 }
-                if(code!=200 && code!=201){message=code==403?"Scan semula QR event yang betul.":"Laptop belum tersedia ("+code+").";return;}
+                if(code!=200 && code!=201){message=code==403?"Scan semula QR event yang betul.":"Laptop belum tersedia ("+code+").";receipts.state(id,item,"Menunggu · "+message);return;}
                 ByteArrayOutputStream reply=new ByteArrayOutputStream();
                 try(InputStream in=c.getInputStream()){copy(in,reply,4096);}
                 JSONObject ack=new JSONObject(reply.toString("UTF-8"));
                 if(!id.equals(ack.getString("event")))throw new IOException("Event berlainan");
                 String photoCode=ack.getString("code");
                 if(!photoCode.matches("[A-Z][A-Z0-9]{0,11}-[0-9]{5,}"))throw new IOException("Kod galeri tidak sah");
+                receipts.state(id,item,(ack.optBoolean("duplicate")?"Sudah diterima laptop · ":"Diterima laptop · ")+photoCode);
                 if(!file.delete())throw new IOException("Gagal mengemas kini queue");
                 prefs.edit().putInt(id+"count",prefs.getInt(id+"count",0)+1).putString(id+"code",photoCode).commit();
                 message="JPG diterima.";
-            } catch(Exception e){message="Menunggu laptop. Queue disimpan pada telefon.";return;}
+            } catch(Exception e){message="Menunggu sambungan laptop. Cuba semula automatik."; receipts.state(id,item,message);return;}
             finally{if(c!=null)c.disconnect();}
         }
     }
