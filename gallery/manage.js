@@ -1,22 +1,14 @@
 (() => {
   const el = id => document.getElementById(id);
-  function updateQR() {
-    const main = el("qr-kind").value === "main";
-    el("qr-display").src = main ? "./primary-qr.svg" : "./event-qr.svg";
-    el("set-primary").hidden = !main;
-    el("primary-status").textContent = main ? "QR utama membawa tetamu ke event utama yang dipilih." : "QR ini kekal untuk galeri event ini.";
-    el("download-qr").href = "./operator-qr.png" + (main ? "?main" : "");
-    const prefix = el("prefix").value.toUpperCase().replace(/[^A-Z0-9]/g,"") || "Event";
-    el("download-qr").download = main ? "QR-Utama.png" : "QR-"+prefix+".png";
+  function updateEventQRName(name) {
+    const filename = name.replace(/[<>:"/\\|?*]/g, "-");
+    setText("qr-event-name", name);
+    el("download-qr").download = "QR-" + filename + ".png";
   }
-  el("qr-kind").onchange = updateQR;
-  el("show-event-qr").onclick = () => {el("qr-kind").value="event"; updateQR(); el("operator-qr").showModal();};
-  el("set-primary").onclick = async () => {
-    if (!confirm("Jadikan galeri ini destinasi QR utama untuk semua tetamu?")) return;
-    el("set-primary").disabled = true;
-    try {await post({action:"primary"}); el("primary-status").textContent = "QR utama kini membuka event ini.";}
-    catch (error) {el("primary-status").textContent = error.message;}
-    finally {el("set-primary").disabled = false;}
+  el("show-event-qr").onclick = () => {
+    updateEventQRName(el("event-name").textContent.trim());
+    el("operator-qr").showModal();
+    updateWorkspace();
   };
   const msg = el("manage-message");
   const autoPublish = el("auto-publish");
@@ -160,10 +152,38 @@
     themeButton.textContent = dark ? "Tema Cerah" : "Tema Gelap";
   }
   applyTheme(localStorage.getItem("qr-operator-theme"));
+  function setText(id, text) {
+    if (el(id).textContent !== text) el(id).textContent = text;
+  }
   async function workspace() {
-    const response = await fetch("./api/operator/workspace");
-    if (!response.ok) return;
-    const {events,theme} = await response.json();
+    const response = await fetch("./api/operator/workspace", {signal: AbortSignal.timeout(4000)});
+    if (!response.ok) throw Error("Status server tidak tersedia.");
+    const {events, theme, event_name, gateway, lan_url, public_url, ai} = await response.json();
+    if (event_name) {
+      setText("event-name", event_name);
+      updateEventQRName(event_name);
+    }
+    const gatewayLabel = {
+      online: "Gateway tersambung · Galeri internet aktif",
+      connecting: "Gateway sedang menyambung",
+      reconnecting: "Gateway terputus · Sedang cuba sambung semula",
+      lan: "Mod Wi-Fi setempat"
+    };
+    setText("connection-status", "Server laptop aktif · " + gatewayLabel[gateway]);
+    setText("connection-help", gateway === "reconnecting"
+      ? "Semak internet laptop. Sementara menunggu, buka pautan Wi-Fi pada telefon yang menggunakan rangkaian sama."
+      : "Uji pautan Wi-Fi dari telefon pada rangkaian sama. Jika gagal, semak rangkaian, IP laptop dan Windows Firewall.");
+    setText("qr-event-status", !public_url ? "Imbas pada Wi-Fi yang sama dengan laptop event."
+      : gateway === "online" ? "Pautan internet untuk event ini aktif."
+      : "Pautan internet belum tersedia. Guna pautan galeri Wi-Fi sementara menunggu.");
+    el("guest-preview").href = lan_url;
+    el("qr-lan-fallback").hidden = !public_url || gateway === "online";
+    el("qr-lan-link").href = lan_url;
+    setText("qr-lan-link", lan_url);
+    el("public-preview").hidden = gateway !== "online";
+    if (public_url) el("public-preview").href = public_url;
+    setText("setup-ai-status", ai ? "AI lokal aktif. Carian selfie dan retouch tersedia."
+      : "AI belum aktif. Jika guna Start-Local.bat, jalankan Setup-AI.bat dengan Python 3.12 x64 dan internet, kemudian buka semula event.");
     if (events.length) applyTheme(theme);
     const list = el("active-events");
     const key = JSON.stringify(events);
@@ -190,7 +210,24 @@
       await fetch("./api/operator/theme",{method:"POST",headers:{"X-QR-Upload":"1"},body:theme});
     } catch {}
   };
-  const updateWorkspace = () => workspace().catch(() => {});
+  let checking = false;
+  async function updateWorkspace() {
+    if (checking) return;
+    checking = true;
+    el("check-connection").disabled = true;
+    try {
+      await workspace();
+    } catch {
+      setText("connection-status", "Server laptop tidak dapat dicapai");
+      setText("connection-help", "Buka semula panel event dari app Windows atau jalankan semula Start-Local.bat. Semak IP jika Wi-Fi bertukar.");
+      setText("qr-event-status", "Sambungan event tidak dapat disahkan.");
+      el("public-preview").hidden = true;
+    } finally {
+      checking = false;
+      el("check-connection").disabled = false;
+    }
+  }
+  el("check-connection").onclick = updateWorkspace;
   updateWorkspace();
   setInterval(updateWorkspace,3000);
   window.addEventListener("batch-done",safely(refresh)); safely(refresh)();

@@ -17,10 +17,10 @@
   </header>
   <dialog id="operator-qr" aria-labelledby="qr-heading">
     <h2 id="qr-heading">QR Galeri Tetamu</h2>
-    <label>Pilih kod QR <select id="qr-kind"><option value="event">QR Event Ini</option><option value="main">QR Utama</option></select></label>
+    <p id="qr-event-name">Event ini</p>
     <img id="qr-display" src="./event-qr.svg" width="320" height="320" style="display:block;max-width:100%;height:auto" alt="Kod QR galeri">
-    <button type="button" id="set-primary" hidden>Jadikan event utama</button>
-    <p id="primary-status" role="status"></p>
+    <p id="qr-event-status"></p>
+    <p id="qr-lan-fallback" hidden>Pautan Wi-Fi event <a id="qr-lan-link" target="_blank" rel="noopener"></a></p>
     <form method="dialog"><a class="button button-outline" id="download-qr" href="./operator-qr.png" download="QR-Event.png">Muat turun QR PNG</a>
       <button class="button button-dark">Tutup</button></form>
   </dialog>
@@ -28,6 +28,24 @@
     <aside class="operator-sidebar" aria-label="Event aktif"><h2>Event aktif</h2><div id="active-events"></div></aside>
     <div class="operator-workspace">
     <div class="operator-heading"><p>Panel operator</p><h1 id="event-name">Galeri event</h1></div>
+    <section class="publish-settings" aria-labelledby="connection-title">
+      <h2 id="connection-title">Sambungan event</h2>
+      <p id="connection-status" role="status">Menyemak sambungan…</p>
+      <p id="connection-help"></p>
+      <a id="guest-preview" href="./" target="_blank" rel="noopener">Buka galeri Wi-Fi</a>
+      <a id="public-preview" target="_blank" rel="noopener" hidden>Buka galeri internet</a>
+      <button class="button button-outline" id="check-connection" type="button">Semak semula</button>
+    </section>
+    <details class="publish-settings">
+      <summary>Panduan mula</summary>
+      <ol>
+        <li>Dalam app Windows, pilih atau cipta event. Jika guna Start-Local.bat, buka app dengan folder data event itu.</li>
+        <li>Sambungkan telefon jurugambar ke Wi-Fi laptop. Dalam app QR Photographer, imbas QR Sambungan Jurugambar pada panel ini.</li>
+        <li>Upload satu JPG atau satu folder. Jika auto-publish dimatikan, pilih gambar dalam Retouch &amp; Publish dan tekan Terbitkan pilihan.</li>
+        <li>Buka QR Galeri Tetamu. Imbas dari telefon, cari kod gambar dan cuba muat turun.</li>
+      </ol>
+      <p id="setup-ai-status"></p>
+    </details>
     <div class="event-qr-actions">
       <button type="button" id="pair-phone" class="button button-dark">QR Sambungan Jurugambar</button>
       <button type="button" id="show-event-qr" class="button button-outline">QR Galeri Tetamu</button>
@@ -85,11 +103,14 @@
         </div>
         <button class="button button-dark" id="upload" type="submit">Upload JPG</button>
         <button class="button button-outline" id="retry" type="button" hidden>Cuba semula yang gagal</button>
+        <button class="button button-outline" id="pause-batch" type="button" hidden>Jeda selepas fail ini</button>
+        <button class="button button-outline" id="resume-batch" type="button" hidden>Sambung fail menunggu</button>
       </div>
     </form>
     <section class="gallery-section" aria-labelledby="batch-title">
       <h2 id="batch-title">Status batch</h2>
       <p id="batch-status" class="result-summary" role="status">Belum ada batch dipilih.</p>
+      <p id="batch-message" role="status"></p>
       <progress id="batch-progress" aria-label="Progress upload" value="0" max="1" hidden></progress>
       <ol id="batch-list" class="batch-list"></ol>
     </section>

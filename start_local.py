@@ -11,8 +11,10 @@ from ipaddress import IPv4Address
 from pathlib import Path
 import socket
 import sqlite3
+import struct
 from urllib.parse import parse_qsl, urlsplit
 import webbrowser
+import zlib
 
 from photo_store import PhotoStore, VARIANTS
 from photo_ai import PhotoAI
@@ -56,20 +58,25 @@ def qr_svg(url):
 
 
 def qr_png(url):
-    from io import BytesIO
-    from PIL import Image
     qr = qr_matrix(url)
     count = qr.getModuleCount()
     size = count + 8
-    image = Image.new("1",(size,size),1)
+    scale = max(1, 2048 // size)
+    width = size * scale
+    border = b"\xff" * (4 * scale)
+    white_row = b"\x00" + b"\xff" * width
+    rows = [white_row * (4 * scale)]
     for y in range(count):
-        for x in range(count):
-            if qr.isDark(y,x):
-                image.putpixel((x+4,y+4),0)
-    scale = max(1,2048//size)
-    output = BytesIO()
-    image.resize((size*scale,size*scale),Image.Resampling.NEAREST).save(output,format="PNG")
-    return output.getvalue()
+        modules = bytes(0 if qr.isDark(y, x) else 255 for x in range(count))
+        pixels = b"".join(bytes((pixel,)) * scale for pixel in modules)
+        rows.append((b"\x00" + border + pixels + border) * scale)
+    rows.append(white_row * (4 * scale))
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    header = struct.pack(">IIBBBBB", width, width, 8, 0, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(b"".join(rows))) + chunk(b"IEND", b"")
 
 
 class GalleryServer(ThreadingHTTPServer):
@@ -109,13 +116,15 @@ class GalleryHandler(SimpleHTTPRequestHandler):
         if Path(self.translate_path(request.path)).name in ("admin.html", "admin.js") and not self.local_operator():
             self.send_error(403, "Admin hanya boleh dibuka pada laptop server.")
             return
-        if request.path in ("/operator-qr.png","/primary-qr.svg"):
+        if request.path in ("/operator-qr.png", "/primary-qr.svg"):
             if not self.local_operator():
                 return self.send_error(403)
-            from primary import GATEWAY
-            if request.path == "/primary-qr.svg":
-                return self.send_data(qr_svg(GATEWAY+"/"),"image/svg+xml")
-            url = GATEWAY+"/" if request.query=="main" else getattr(self.server,"public_url",self.server.origin+"/?via=qr")
+            if request.path == "/primary-qr.svg" or request.query == "main":
+                from primary import GATEWAY
+                if request.path == "/primary-qr.svg":
+                    return self.send_data(qr_svg(GATEWAY + "/"), "image/svg+xml")
+                return self.send_data(qr_png(GATEWAY + "/"), "image/png")
+            url = getattr(self.server, "public_url", self.server.origin + "/?via=qr")
             return self.send_data(qr_png(url),"image/png")
         if request.path == "/health":
             return self.send_json({"status": "ok", "service": "qr-photography"})
@@ -130,8 +139,15 @@ class GalleryHandler(SimpleHTTPRequestHandler):
         if request.path == "/api/operator/workspace":
             if not self.local_operator():
                 return self.send_error(403)
-            return self.send_json({"events": getattr(self.server, "operator_events", list)(),
-                                   "theme": getattr(self.server, "read_theme", lambda: "light")()})
+            return self.send_json({
+                "events": getattr(self.server, "operator_events", list)(),
+                "theme": getattr(self.server, "read_theme", lambda: "light")(),
+                "event_name": getattr(self.server, "event_name", ""),
+                "lan_url": self.server.origin + "/",
+                "public_url": getattr(self.server, "public_url", None),
+                "gateway": getattr(self.server, "gateway_state", "lan"),
+                "ai": getattr(self.server, "ai", None) is not None,
+            })
         if request.path == "/api/operator":
             if not self.local_operator():
                 return self.send_error(403)
@@ -309,6 +325,7 @@ def main():
                 server.ai = PhotoAI(server.photos, MODEL)
                 server.ai.start()
             except Exception as exc:
+                server.ai = None
                 print(f"AI belum tersedia: {exc}", flush=True)
         print("AI lokal aktif." if server.ai else "Galeri aktif. Untuk AI, jalankan Setup-AI.bat dan restart.")
         print(f"Folder data:        {data_dir}", flush=True)

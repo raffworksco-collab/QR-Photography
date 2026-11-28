@@ -64,17 +64,17 @@ class BrowserTests(unittest.TestCase):
                 expect(mobile.get_by_role("img",name="AS Film Studio")).to_be_visible()
                 assert mobile.get_by_role("img",name="AS Film Studio").evaluate("img => img.decode().then(() => img.naturalWidth)") > 0
                 admin.locator("#show-event-qr").click()
-                for kind in ("event", "main"):
-                    admin.locator("#qr-kind").select_option(kind)
-                    with admin.expect_download() as qr_file:
-                        admin.locator("#download-qr").click()
-                    import cv2
-                    from primary import GATEWAY
-                    image = cv2.imread(str(qr_file.value.path()))
-                    self.assertTrue(qr_file.value.suggested_filename.endswith(".png"))
-                    self.assertGreater(image.shape[0], 1900)
-                    decoded = cv2.QRCodeDetector().detectAndDecode(cv2.resize(image,(600,600)))[0]
-                    self.assertEqual(decoded, GATEWAY+"/" if kind=="main" else server.origin+"/?via=qr")
+                expect(admin.locator("#qr-event-name")).to_have_text("Majlis Perkahwinan")
+                expect(admin.get_by_text("Event Utama", exact=True)).to_have_count(0)
+                with admin.expect_download() as qr_file:
+                    admin.locator("#download-qr").click()
+                import cv2
+                import numpy as np
+                image = cv2.imdecode(np.frombuffer(qr_file.value.path().read_bytes(), dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
+                self.assertEqual(qr_file.value.suggested_filename, "QR-Majlis Perkahwinan.png")
+                self.assertGreater(image.shape[0], 1900)
+                decoded = cv2.QRCodeDetector().detectAndDecode(cv2.resize(image,(600,600)))[0]
+                self.assertEqual(decoded, server.origin+"/?via=qr")
                 admin.get_by_role("button",name="Tutup",exact=True).click()
                 self.assertFalse(admin.locator("#operator-qr").is_visible())
                 admin.locator("#tab-review").click()

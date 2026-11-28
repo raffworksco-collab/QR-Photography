@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f6f5f0">
+  <meta name="description" content="Find, preview and download photos Convocation Ceremony 2026.">
+  <link rel="icon" href="./assets/mark.svg" type="image/svg+xml">
+  <title>Convocation Ceremony 2026 | QR Photography</title>
+  <link rel="icon" href="./assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./gallery.js" defer></script>
+<link rel="stylesheet" href="../studio.css"><script src="demo.js"></script></head>
+<body>
+  <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-qr" viewBox="0 0 24 24"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1"/><rect x="3" y="15" width="6" height="6" rx="1"/><path d="M15 15h2v2h4m-6 4v-2m4 2h2v-2"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-browse" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M20.8 8.7c0 4.4-8.8 9.2-8.8 9.2s-8.8-4.8-8.8-9.2a4.5 4.5 0 0 1 8.8-1.4 4.5 4.5 0 0 1 8.8 1.4Z"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 5a1 1 0 0 0-1-1H6a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></symbol>
+  </svg>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="./index.html" aria-label="QR Photography, event gallery">
+        <img src="./assets/mark.svg" alt="" width="36" height="36">
+        <span>QR <strong>Photography</strong></span>
+      </a>
+      <button class="button button-outline qr-trigger" id="open-qr" type="button">
+        <svg class="icon" aria-hidden="true"><use href="#i-qr"/></svg> Event QR code
+      </button>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="hero" aria-labelledby="event-title">
+      <img class="hero-photo" src="./assets/convocation.webp" alt="" fetchpriority="high">
+      <div class="hero-studio-logo" hidden>
+        <img alt="AS Film Studio" width="1280" height="1280" data-src="./assets/as-film-studio.jpg">
+      </div>
+      <div class="hero-content">
+        <p class="hero-kicker">UTHM &nbsp; / &nbsp; Convocation collection</p>
+        <h1 id="event-title">Convocation Ceremony <em>2026</em></h1>
+        <div class="event-meta">
+          <span><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>Convocation 2026</span>
+          <span><svg class="icon" aria-hidden="true"><use href="#i-pin"/></svg>Official photos</span>
+        </div>
+        <a class="button button-mint" href="#cari-foto">
+          <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg> Find my photos
+        </a>
+      </div>
+    </section>
+
+    <section class="find-section" id="cari-foto" aria-labelledby="find-title">
+      <div class="find-intro">
+        <h2 id="find-title">Find your photos</h2>
+        <p>Use a selfie with only your face, or open Filters to search by photo code.</p>
+      </div>
+      <section class="selfie-panel" aria-label="Search by selfie">
+        <div class="find-actions"><button class="button button-dark" id="camera">Find photos with a selfie</button><button type="button" class="button button-outline" id="filter-toggle" aria-controls="find-form" aria-expanded="false">Filters</button></div>
+        <input type="file" accept="image/*" capture="user" id="selfie" hidden>
+        <video id="camera-view" playsinline muted autoplay hidden style="width:100%;max-height:45vh;transform:scaleX(-1)"></video>
+        <button class="button button-dark" id="snap" hidden>Take photo</button>
+        <img id="self-preview" alt="Selfie preview" hidden style="max-width:100%;max-height:40vh">
+        <button class="button button-dark" id="match" hidden>Find my photos</button>
+        <button class="button button-outline" id="cancel-selfie" hidden>Cancel</button>
+        <button class="button button-outline" id="clear-match" hidden>Show all photos</button>
+        <p id="match-status" role="status">Your selfie is used temporarily for this search.</p>
+      </section>
+      <form class="find-panel" id="find-form" hidden role="search" aria-label="Event photo search">
+        <div class="search-area">
+          <label for="search-input">Photo code</label>
+          <div class="search-control">
+            <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+            <input id="search-input" name="kod" type="search" placeholder="e.g. UTHM-00001" maxlength="32" autocapitalize="characters" spellcheck="false" enterkeyhint="search">
+            <button class="button button-dark search-button" type="submit">Search</button>
+          </div>
+          
+        </div>
+
+        <div class="filters gallery-filters" id="gallery-filters">
+          <div class="filter-control">
+            <label for="session">Session</label>
+            <div class="select-wrap">
+              <select id="session" name="sesi">
+                <option value="">All</option><option value="pagi">Morning</option><option value="petang">Afternoon</option>
+              </select>
+              <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+            </div>
+          </div>
+          <div class="filter-control">
+            <label for="zone">Zone</label>
+            <div class="select-wrap">
+              <select id="zone" name="zon">
+                <option value="">All</option><option value="pentas">Stage</option><option value="lobi">Lobby</option><option value="laman">Courtyard</option><option value="dewan">Hall</option>
+              </select>
+              <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+            </div>
+          </div>
+          <div class="filter-control">
+            <label for="time">Time</label>
+            <div class="select-wrap">
+              <select id="time" name="waktu">
+                <option value="">All</option>
+              </select>
+              <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+            </div>
+          </div>
+        </div>
+      </form>
+
+    </section>
+
+    <section id="community"></section><section class="gallery-section" id="galeri" aria-labelledby="gallery-title">
+      <div class="gallery-heading">
+        <div>
+          <h2 id="gallery-title" tabindex="-1">Photo collection</h2>
+          <p class="result-summary" id="result-summary" role="status" aria-live="polite"></p>
+        </div>
+        <div class="select-wrap sort-control">
+          <label class="sr-only" for="sort">Sort photos</label>
+          <select id="sort"><option value="newest">Newest</option><option value="oldest">Oldest</option></select>
+          <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+        </div>
+      </div>
+      <div class="gallery-toolbar">
+        <div class="view-controls" role="group" aria-label="Gallery view">
+          <button class="view-button" id="view-all" type="button" aria-pressed="true">
+            <svg class="icon" aria-hidden="true"><use href="#i-browse"/></svg> All photos
+          </button>
+          <button class="view-button" id="view-saved" type="button" aria-pressed="false">
+            <svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg> Saved <span id="saved-count">0</span>
+          </button>
+        </div>
+        <button class="button button-outline" id="refresh-gallery" type="button">Refresh</button>
+        <button class="text-button reset" id="reset-filters" type="button" hidden>Clear search</button>
+      </div>
+
+      <div id="photo-grid" class="photo-grid"></div>
+      <div class="empty-state" id="empty-state" hidden>
+        <span class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#i-image"/></svg></span>
+        <h3 id="empty-title"></h3>
+        <p id="empty-message"></p>
+        <button class="button button-dark" id="empty-action" type="button">Show all photos</button>
+      </div>
+      <nav class="pagination" id="pagination" aria-label="Photo pages" hidden>
+        <button class="button button-outline" id="previous-page" type="button">Previous</button>
+        <span id="page-label"></span>
+        <button class="button button-outline" id="next-page" type="button">Next</button>
+      </nav>
+      <noscript>Enable JavaScript to search and preview photos.</noscript>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <div class="footer-brand">
+        <img src="./assets/mark.svg" alt="" width="28" height="28">
+        <strong>QR Photography</strong>
+      </div>
+      <p>QR Photography</p>
+    </div>
+  </footer>
+
+  <dialog class="photo-dialog" id="photo-dialog" aria-labelledby="preview-title">
+    <div class="preview-frame">
+      <img id="preview-image" alt="">
+      <span class="watermark" aria-hidden="true">QR Photography</span>
+      <form method="dialog" class="preview-close">
+        <button class="icon-button" type="submit" aria-label="Close preview" autofocus><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      </form>
+    </div>
+    <div class="preview-info">
+      <div class="preview-meta">
+        <h2 id="preview-title"></h2>
+        <p id="preview-details"></p>
+      </div>
+      <a class="button button-dark download" id="download-link">
+        <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg> Download JPG
+      </a>
+    </div>
+  </dialog>
+
+  <dialog class="qr-dialog" id="qr-dialog" aria-labelledby="qr-title">
+    <form method="dialog" class="qr-close">
+      <button class="icon-button" type="submit" aria-label="Close QR code" autofocus><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </form>
+    <h2 id="qr-title">Event QR code</h2>
+    <p>Connect to the event Wi-Fi and scan the code with your phone.</p>
+    <img class="qr-image" src="./event-qr.svg" width="220" height="220" alt="Gallery QR code for Convocation Ceremony 2026">
+    <div class="qr-actions">
+      <a class="button button-dark" id="qr-event-link" href="./?via=qr">Open QR link</a>
+      <button class="button button-outline" id="copy-qr" type="button"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg> Copy</button>
+    </div>
+    <p class="qr-status" id="qr-status" role="status" hidden></p>
+  </dialog>
+</body>
+<link rel="stylesheet" href="../edition.css"><script src="../identity.js"></script><link rel="stylesheet" href="./guest.css"><script defer src="community.js"></script></html>
+
+
+
+

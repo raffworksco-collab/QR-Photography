@@ -11,10 +11,18 @@ const upload = document.getElementById("upload");
 const summary = document.getElementById("batch-status");
 const rows = document.getElementById("batch-list");
 const retry = document.getElementById("retry");
+const pause = document.getElementById("pause-batch");
+const resume = document.getElementById("resume-batch");
+const batchMessage = document.getElementById("batch-message");
 const controls = [...form.elements];
+const batchStates = ["waiting", "working", "live", "held", "duplicate", "failed"];
 let entries = [];
 let selectedFiles = [];
-let counts = { waiting: 0, working: 0, live: 0, duplicate: 0, failed: 0 };
+let counts = Object.fromEntries(batchStates.map((state) => [state, 0]));
+let running = false;
+let pauseRequested = false;
+
+class UploadInterrupted extends Error {}
 
 function refreshSelection() {
   const bulk = form.elements.mode.value === "bulk";
@@ -83,28 +91,41 @@ async function sendPhoto(entry) {
       const response = await fetch("./api/import", {
         method: "POST",
         headers: { "X-QR-Upload": "1" },
+        signal: AbortSignal.timeout(120000),
         body
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => null);
+      if (response.ok && !result) throw new TypeError("Respons upload tidak lengkap.");
       if (response.ok) return result;
-      if (response.status < 500 || attempt === 2) throw new Error(result.error);
+      if (!result && response.status >= 500) throw new TypeError("Server belum tersedia.");
+      if (response.status < 500) throw new Error(result?.error || "Server menolak fail ini.");
+      if (attempt === 2 || pauseRequested) {
+        throw new UploadInterrupted(result?.error || "Server belum tersedia.");
+      }
     } catch (error) {
-      if (!(error instanceof TypeError)) throw error;
-      if (attempt === 2) throw new Error("Sambungan terputus. Klik cuba semula selepas sambung balik.");
+      if (!(error instanceof TypeError) && error.name !== "TimeoutError") throw error;
+      if (attempt === 2 || error.name === "TimeoutError" || pauseRequested) {
+        throw new UploadInterrupted("Upload belum disahkan. Semak sambungan dan cuba semula.");
+      }
     }
     await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)));
   }
 }
 
 function updateSummary() {
-  const finished = counts.live + counts.duplicate + counts.failed;
+  const finished = entries.length - counts.waiting - counts.working;
   progress.hidden = !entries.length;
   progress.max = Math.max(1, entries.length);
   progress.value = finished;
   summary.textContent =
-    `${finished}/${entries.length} diproses · ${counts.waiting} menunggu · ${counts.live} baharu · ` +
-    `${counts.duplicate} sudah ada · ${counts.failed} gagal`;
+    `${finished}/${entries.length} diproses · ${counts.live} Live · ${counts.held} ditahan · ` +
+    `${counts.duplicate} sudah ada · ${counts.failed} gagal · ${counts.working} sedang diproses · ${counts.waiting} menunggu`;
   retry.hidden = !counts.failed;
+  retry.disabled = running;
+  resume.hidden = running || !counts.waiting;
+  resume.disabled = running;
+  pause.hidden = !running;
+  pause.disabled = pauseRequested;
 }
 
 function updateEntry(entry, status, label) {
@@ -116,20 +137,37 @@ function updateEntry(entry, status, label) {
 }
 
 async function runBatch(pending) {
+  if (running || !pending.length) return;
+  running = true;
+  pauseRequested = false;
+  batchMessage.textContent = "";
   controls.forEach((control) => { control.disabled = true; });
+  updateSummary();
   try {
     for (const entry of pending) {
+      if (pauseRequested) break;
       updateEntry(entry, "working", "Sedang diproses");
       try {
         const { code, duplicate, visible } = await sendPhoto(entry);
-        updateEntry(entry, duplicate ? "duplicate" : "live", `${code} · ${duplicate ? "Sudah ada" : visible ? "Live" : "Ditahan"}`);
+        const status = duplicate ? "duplicate" : visible ? "live" : "held";
+        updateEntry(entry, status, `${code} · ${duplicate ? "Sudah ada" : visible ? "Live" : "Ditahan"}`);
       } catch (error) {
         updateEntry(entry, "failed", error.message);
+        if (error instanceof UploadInterrupted) {
+          batchMessage.textContent = "Batch dijeda. Semak mesej pada fail yang gagal, cuba semula, kemudian sambung fail menunggu.";
+          break;
+        }
       }
     }
+    if (pauseRequested && batchMessage.textContent === "Menunggu fail semasa selesai…") {
+      batchMessage.textContent = counts.waiting ? "Batch dijeda. Tekan Sambung fail menunggu untuk teruskan." : "";
+    }
   } finally {
+    running = false;
+    pauseRequested = false;
     controls.forEach((control) => { control.disabled = false; });
     refreshSelection();
+    updateSummary();
     window.dispatchEvent(new Event("batch-done"));
   }
 }
@@ -140,7 +178,9 @@ form.addEventListener("change", (event) => {
 
 form.addEventListener("submit", (event) => {
   event.preventDefault();
-  if (!selectedFiles.length) return;
+  if (running || !selectedFiles.length) return;
+  if ((counts.waiting || counts.failed) &&
+      !confirm("Batch ini masih ada fail menunggu atau gagal. Gantikan dengan batch baharu?")) return;
   const data = new FormData(form);
   const metadata = Object.fromEntries(["session", "zone", "fallback", "prefix"].map((name) => [name, data.get(name)]));
   metadata.hold = "event";
@@ -148,7 +188,8 @@ form.addEventListener("submit", (event) => {
     file, metadata, path: file.webkitRelativePath || file.name,
     status: "waiting", row: document.createElement("li")
   }));
-  counts = { waiting: entries.length, working: 0, live: 0, duplicate: 0, failed: 0 };
+  counts = Object.fromEntries(batchStates.map((state) => [state, 0]));
+  counts.waiting = entries.length;
   const list = document.createDocumentFragment();
   for (const entry of entries) {
     entry.row.textContent = `${entry.path} · Menunggu`;
@@ -160,12 +201,23 @@ form.addEventListener("submit", (event) => {
 });
 
 retry.addEventListener("click", () => {
+  if (running) return;
   const failed = entries.filter((entry) => entry.status === "failed");
   for (const entry of failed) {
     entry.metadata.fallback = document.getElementById("fallback").value;
     updateEntry(entry, "waiting", "Menunggu");
   }
   runBatch(failed);
+});
+
+pause.addEventListener("click", () => {
+  pauseRequested = true;
+  pause.disabled = true;
+  batchMessage.textContent = "Menunggu fail semasa selesai…";
+});
+resume.addEventListener("click", () => runBatch(entries.filter((entry) => entry.status === "waiting")));
+window.addEventListener("beforeunload", (event) => {
+  if (running || counts.waiting || counts.failed) event.preventDefault();
 });
 
 refreshSelection();

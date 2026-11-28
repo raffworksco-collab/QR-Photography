@@ -54,6 +54,7 @@ async def relay(server, secret, gateway):
                 async with client.ws_connect(gateway+"/host",headers={"Authorization":"Bearer "+secret, **primary_headers(hashlib.sha256(secret.encode()).hexdigest())},
                                              heartbeat=20,max_msg_size=4_100_000) as ws:
                     server.gateway_online = True
+                    server.gateway_state = "online"
                     delay = 1
                     async for msg in ws:
                         if msg.type != aiohttp.WSMsgType.TEXT:
@@ -65,6 +66,7 @@ async def relay(server, secret, gateway):
                 pass
             finally:
                 server.gateway_online = False
+                server.gateway_state = "reconnecting"
             await asyncio.sleep(delay)
             delay = min(20, delay*2)
 
@@ -76,6 +78,7 @@ def start_link(server):
     server.public_url = GATEWAY+"/e/"+hashlib.sha256(secret.encode()).hexdigest()+"/"
     server.event_qr = qr_svg(server.public_url)
     server.gateway_online = False
+    server.gateway_state = "connecting"
     stopped = Event()
 
     async def run():

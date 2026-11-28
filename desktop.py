@@ -80,7 +80,7 @@ class EventDesk:
             self.events = {}
         self.servers = {}
         self.address = None
-        self.status = tk.StringVar(value="Pilih event untuk membuka panel atau hentikan galeri.")
+        self.status = tk.StringVar(value="Pilih Event baharu untuk mula, atau pilih event sedia ada dan buka panel.")
         banner = tk.Frame(self.root, bg="#123b31", padx=28, pady=20)
         banner.pack(fill="x")
         tk.Label(banner, text="QR PHOTOGRAPHY", fg="#a7d9bd", bg="#123b31",
@@ -157,7 +157,13 @@ class EventDesk:
     def paint(self):
         for folder, event in self.events.items():
             server = self.servers.get(folder)
-            state = ("Live · Internet" if server.gateway_online else "Live · LAN") if server else "Offline"
+            state = "Offline"
+            if server:
+                state = {
+                    "online": "Live · LAN + Internet",
+                    "connecting": "Live · LAN, sedang sambung",
+                    "reconnecting": "Live · LAN, cuba sambung semula",
+                }.get(getattr(server, "gateway_state", "lan"), "Live · LAN")
             if self.table.exists(folder):
                 self.table.set(folder, "state", state)
             else:
