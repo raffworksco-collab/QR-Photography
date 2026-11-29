@@ -59,11 +59,11 @@ The internet gateway must run this version's guest assets and upload route for r
 
 ### Windows and Android UI in 0.1.10
 
-Open **Photography workspace** in the Windows launcher and select an event card. The operator desk opens on **Overview**. Its sidebar leads to **Import photos**, **Review & publish**, **Connection**, **Guest submissions**, and **Settings → Guest gallery banner**. The guest and photographer passes are under **Event access**. The Android camera station groups event pairing, photo transfer and receipt history into separate panels.
+Open **Photography workspace** in the Windows launcher and select an event card. The operator desk opens on **Overview**. Its sidebar leads to **Import photos**, **Review & publish**, **Connection**, and **Settings**. The guest and photographer passes are under **Event access**. The Android camera station groups event pairing, photo transfer and receipt history into separate panels.
 
 ### 0.1.11 settings and guest sharing
 
-**Settings** contains publishing, photo zones, guest cover text and linked selfie search. Auto-publish applies to new operator imports and photographer transfers. Guest photos always enter **Review & publish**. Select **Guest submission** in the photographer filter to find them. Removing a zone keeps existing photo metadata. **Delete event** removes the registration from the launcher and preserves the event folder.
+**Settings** contains publishing, photo zones, guest cover text and linked selfie search. Auto-publish applies to new operator imports and photographer transfers. Guest photos always enter **Review & publish**. Select **Guest submission** in the photographer filter to find them. Removing a zone keeps existing photo metadata. See the 0.1.12 workflow below for event deletion and backups.
 
 **Event Wi-Fi** is a direct connection to the laptop. **Internet** uses the Render gateway and requires the event laptop to stay online. **Connection** shows gateway status, the available gallery links and local AI readiness. Guests can share the QR image through the phone share sheet on supported browsers, or share the gallery link on WhatsApp and attach the saved QR image.
 
