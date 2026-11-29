@@ -18,8 +18,9 @@ from setup_ai import MODEL
 
 
 def start_gallery(folder, address, port=0, event_name="", hero=None):
+    new_store = not (Path(folder)/"gallery.sqlite").exists()
     photos = PhotoStore(folder)
-    if hero is not None:
+    if hero is not None and new_store:
         photos.set_hero(hero)
     ai = PhotoAI(photos, MODEL)
     server = GalleryServer((address, port), partial(GalleryHandler, directory=str(GALLERY)))
@@ -128,13 +129,14 @@ class EventDesk:
         self.app_icon=ImageTk.PhotoImage(Image.open(GALLERY/"assets/mark.ico").resize((34,34)))
         tk.Label(bar,image=self.app_icon,bg="#102627").pack(side="left")
         tk.Label(bar,text="QR Photography",bg="#102627",fg="white",font=("Segoe UI",13,"bold")).pack(side="left",padx=10)
-        switch=tk.Canvas(bar,width=137,height=38,bg="#102627",highlightthickness=0,cursor="hand2",takefocus=True)
+        switch=tk.Canvas(bar,width=150,height=38,bg="#102627",highlightthickness=0,cursor="hand2",takefocus=True)
         switch.pack(side="right")
-        switch.create_text(4,19,text="☾  Dark mode",anchor="w",fill="white",font=("Segoe UI",10))
-        color="#9675ec" if self.dark else "#677478"
-        switch.create_line(96,19,119,19,width=24,capstyle="round",fill=color)
-        x=119 if self.dark else 96
-        switch.create_oval(x-9,10,x+9,28,fill="white",outline="")
+        switch.create_text(3,19,text="Appearance",anchor="w",fill="#edf4f0",font=("Segoe UI",10))
+        switch.create_line(92,19,135,19,width=27,capstyle="round",fill="#344a48")
+        x=134 if self.dark else 94
+        switch.create_oval(x-11,8,x+11,30,fill="#c8b7ff" if self.dark else "#fff1be",outline="")
+        for pos,icon in ((94,"☀"),(134,"☾")):
+            switch.create_text(pos,18,text=icon,fill="#28333a" if pos==x else "#c4d4cf",font=("Segoe UI Symbol",12))
         for binding in ("<Button-1>","<space>","<Return>"):switch.bind(binding,lambda _:self.toggle_theme())
         self.style_window(self.root)
         cover=tk.Canvas(self.frame,height=240,bg="#143b38",highlightthickness=0)
@@ -252,10 +254,31 @@ class EventDesk:
 
     def remove_event(self,folder):
         def remove():
-            if folder in self.servers:close_gallery(self.servers.pop(folder))
-            self.events.pop(folder,None);self.selected_folder=None
-            self.save();self.paint();self.status.set("Event removed. Photos are still in the original folder.")
-        self.confirm("Delete event",f'Remove “{self.events[folder]["name"]}” from this laptop’s event list? Its gallery will go offline. Its photos and database will stay in the original folder.',remove)
+            from event_backup import archive_and_delete
+            from queue import SimpleQueue
+            result=SimpleQueue()
+            server=self.servers.pop(folder,None)
+            progress=self.sheet("Backing up originals","Keep the app open while the ZIP is created and verified.")
+            progress.protocol("WM_DELETE_WINDOW",lambda:None)
+            progress.unbind("<Escape>")
+            def work():
+                try:
+                    if server:close_gallery(server)
+                    result.put((archive_and_delete(folder),None))
+                except Exception as exc:
+                    result.put((None,str(exc)))
+            def finish():
+                if result.empty():
+                    self.root.after(150,finish);return
+                backup,error=result.get();progress.destroy()
+                if error:self.status.set(error)
+                else:
+                    self.events.pop(folder,None);self.selected_folder=None
+                    self.save();self.status.set(f"Event deleted. Originals saved to {backup}")
+                self.paint()
+            Thread(target=work,daemon=False).start()
+            self.root.after(150,finish)
+        self.confirm("Delete event",f'Permanently delete {folder}? Originals will be backed up to a verified ZIP beside the event folder first.',remove)
 
     def folder_sheet(self,parent,start,chosen):
         dlg=self.sheet("Choose folder","Open a folder or enter a path, then select Use this folder.")
@@ -308,17 +331,12 @@ class EventDesk:
             start = Path(path.get()).expanduser() if path.get() else Path.home()
             self.folder_sheet(dlg,start,path.set)
         self.button(dlg,"Browse folders…",browse).pack(anchor="e")
-        layout=tk.StringVar(dlg,"default")
-        if create:
-            tk.Label(dlg,text="Guest cover",bg=self.panel,fg=self.ink).pack(anchor="w")
-            for label,value in (("Convocation","default"),("AS Film Studio","as-film")):
-                tk.Radiobutton(dlg,text=label,value=value,variable=layout,bg=self.panel,fg=self.ink,selectcolor=self.panel,activebackground=self.panel,activeforeground=self.ink).pack(anchor="w")
         error=tk.StringVar(dlg)
         tk.Label(dlg,textvariable=error,bg=self.panel,fg=self.ink).pack(anchor="w")
         def submit():
             if not name.get().strip() or not path.get() or not Path(path.get()).is_dir():
                 error.set("Enter an event name and choose an existing folder.");return
-            values=name.get().strip()[:70],Path(path.get()).resolve(),layout.get() if create else None
+            values=name.get().strip()[:70],Path(path.get()).resolve(),None
             if self.register_event(create,*values):dlg.destroy()
             else:error.set(self.status.get())
         row=tk.Frame(dlg,bg=self.panel);row.pack(anchor="e")
@@ -374,6 +392,7 @@ class EventDesk:
                     self.save()
                 server.set_group=set_group
                 server.search_events = lambda: self.linked_events(folder)
+                server.group_names = lambda: sorted({str(v.get(field)) for v in self.events.copy().values() for field in ("name","group") if v.get(field)},key=str.casefold)
                 server.operator_events = self.active_events
                 server.read_theme = self.read_theme
                 server.write_theme = self.write_theme
@@ -412,6 +431,7 @@ class EventDesk:
                 title=ctypes.create_unicode_buffer(512);cls=ctypes.create_unicode_buffer(100)
                 user.GetWindowTextW(hwnd,title,512);user.GetClassNameW(hwnd,cls,100)
                 if cls.value=="Chrome_WidgetWin_1" and title.value.startswith(name+" · QR Photography"):
+                    user.ShowWindow(hwnd,3)
                     for size in (0,1):user.SendMessageW(hwnd,0x80,size,self.desk_icon)
                     found=True
                 return True
@@ -443,6 +463,7 @@ def close_gallery(server):
     server.shutdown()
     server.server_close()
     server.ai.stopped.set()
+    server.ai.worker.join()
 
 
 if __name__ == "__main__":

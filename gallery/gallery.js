@@ -154,6 +154,13 @@ async function render() {
     }
   }
   const banner = result.banner || {};
+  const cover=document.querySelector(".hero-photo");
+  const src=banner.cover_version?"./guest-cover.jpg?v="+banner.cover_version:"./assets/convocation.webp";
+  if(cover.getAttribute("src")!==src)cover.src=src;
+  if(result.hero!=="as-film" || banner.cover_version){
+    document.querySelector(".hero").classList.remove("hero-studio");
+    document.querySelector(".hero-studio-logo").hidden=true;
+  }
   get("event-title").textContent = banner.heading || result.event_name || "Event gallery";
   document.querySelector(".hero-kicker").textContent = banner.eyebrow || "Live event collection";
   document.querySelector(".event-meta").hidden = false;

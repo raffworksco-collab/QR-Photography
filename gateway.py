@@ -29,7 +29,7 @@ class Host:
 async def health(req):
     event = req.match_info.get("event") or req.query.get("event")
     online = event in HOSTS if event else bool(HOSTS)
-    return web.json_response({"version":"0.1.11","revision":os.environ.get("RENDER_GIT_COMMIT","local")[:8],"gateway":"online","gallery":"online" if online else "offline"},
+    return web.json_response({"version":"0.1.12","revision":os.environ.get("RENDER_GIT_COMMIT","local")[:8],"gateway":"online","gallery":"online" if online else "offline"},
                              headers={"Cache-Control":"no-store"})
 
 
@@ -94,7 +94,7 @@ async def gallery(req):
             return web.FileResponse(ROOT / STATIC[path])
         if re.fullmatch(r"assets/[\w.-]+",path) and (ROOT/path).is_file():
             return web.FileResponse(ROOT/path)
-        if path not in ("api/photos","event-qr.svg") and not MEDIA.fullmatch(path):
+        if path not in ("api/photos","event-qr.svg","guest-cover.jpg") and not MEDIA.fullmatch(path):
             raise web.HTTPNotFound()
     elif not (req.method=="POST" and path in ("api/selfie","api/guest-upload") and req.content_type=="image/jpeg"):
         raise web.HTTPNotFound()

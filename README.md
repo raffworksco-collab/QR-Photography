@@ -66,3 +66,13 @@ Open **Photography workspace** in the Windows launcher and select an event card.
 **Settings** contains publishing, photo zones, guest cover text and linked selfie search. Auto-publish applies to new operator imports and photographer transfers. Guest photos always enter **Review & publish**. Select **Guest submission** in the photographer filter to find them. Removing a zone keeps existing photo metadata. **Delete event** removes the registration from the launcher and preserves the event folder.
 
 **Event Wi-Fi** is a direct connection to the laptop. **Internet** uses the Render gateway and requires the event laptop to stay online. **Connection** shows gateway status, the available gallery links and local AI readiness. Guests can share the QR image through the phone share sheet on supported browsers, or share the gallery link on WhatsApp and attach the saved QR image.
+
+### 0.1.12 event workflow
+
+New events use the built-in gallery cover and start with auto-publish off. In Settings, choose a JPG or PNG up to 8 MB (recommended 1920 × 1080), edit the banner beside its preview, then save. Select the same registered event name in each linked event’s Search group dropdown. Existing saved group names remain selectable.
+
+Import reads the EXIF capture time first and uses the displayed fallback when EXIF has no readable timestamp. Review & publish opens on Awaiting review in arrival order. Guest submissions are ordered by receipt, earliest first.
+
+Delete event stops the host, backs up the received originals to a verified ZIP beside the event folder, then deletes the folder. ZIP entries are grouped by guest, photographer or operator. Older unnamed photographer uploads shared the operator credit and appear under Operator. Additional files inside the managed photo store are preserved; folders containing unrelated top-level items are protected.
+
+QR Photographer shows the installed version and connected event. Disconnect stops USB capture and pauses that event’s queue until you pair with it again.

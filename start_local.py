@@ -81,6 +81,13 @@ def qr_png(url):
 
 
 class GalleryServer(ThreadingHTTPServer):
+    daemon_threads = False
+
+    def get_request(self):
+        sock,address=super().get_request()
+        sock.settimeout(30)
+        return sock,address
+
     def __init__(self, address, handler):
         super().__init__(address, handler)
         self.photographer_slot = BoundedSemaphore(1)
@@ -129,6 +136,9 @@ class GalleryHandler(SimpleHTTPRequestHandler):
             return self.send_data(qr_png(self.server.origin+"/?via=qr" if request.query=="lan" else url),"image/png")
         if request.path == "/lan-qr.svg":
             return self.send_data(qr_svg(self.server.origin+"/?via=qr"),"image/svg+xml")
+        if request.path == "/guest-cover.jpg":
+            data=guest_features.cover(self.server.photos)
+            return self.send_data(data,"image/jpeg") if data else self.send_error(404)
         if request.path == "/health":
             return self.send_json({"status": "ok", "service": "qr-photography"})
         if request.path == "/event-qr.svg":
@@ -158,6 +168,7 @@ class GalleryHandler(SimpleHTTPRequestHandler):
             result = self.server.photos.search(dict(parse_qsl(request.query)), operator=True)
             result["banner"] = guest_features.preferences(self.server.photos)
             result["event_name"] = getattr(self.server, "event_name", "")
+            result["group_names"] = getattr(self.server,"group_names",lambda: [getattr(self.server,"event_name","")])()
             result["ai"] = getattr(self.server, "ai", None) is not None
             return self.send_json(result)
         media = re.fullmatch(r"/(?:media|operator-media)/(\d{1,12})/(thumb|preview|original)\.jpg", request.path)
@@ -245,7 +256,7 @@ class GalleryHandler(SimpleHTTPRequestHandler):
         try:
             length = int(self.headers.get("Content-Length", 0))
             if self.path == "/api/manage":
-                if not 0 < length <= 65536:
+                if not 0 < length <= 12*1024*1024:
                     raise ValueError("Selection too large.")
                 data = json.loads(self.rfile.read(length))
                 if not isinstance(data, dict):

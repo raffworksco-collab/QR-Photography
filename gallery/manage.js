@@ -32,10 +32,44 @@
     }
     autoPublish.disabled = false;
   };
-  el("banner-form").onsubmit = async event => {
-    event.preventDefault(); const form=event.currentTarget, output=form.querySelector("output");
-    try {await post({action:"banner",...Object.fromEntries(new FormData(form))});output.textContent="Settings saved.";}
-    catch(error){output.textContent=error.message;}
+  const bannerForm=el("banner-form"),coverFile=el("cover-file"),preview=el("cover-preview");
+  let savedCover="",draftCover="",resetCover=false;
+  const defaultCover="./assets/convocation.webp";
+  function paintCover(){
+    preview.style.backgroundImage="linear-gradient(0deg,#102622df,transparent),url('"+(draftCover || (resetCover?defaultCover:savedCover) || defaultCover)+"')";
+    preview.querySelector("small").textContent=bannerForm.elements.eyebrow.value || "Live event collection";
+    preview.querySelector("h3").textContent=bannerForm.elements.heading.value || el("event-name").textContent;
+    preview.querySelector("span").textContent=bannerForm.elements.caption.value || "Official photos";
+  }
+  bannerForm.oninput=paintCover;
+  coverFile.onchange=()=>{
+    const file=coverFile.files[0];if(!file)return;
+    if(draftCover)URL.revokeObjectURL(draftCover);
+    draftCover="";resetCover=false;
+    if(file.size>8*1024*1024 || !["image/png","image/jpeg"].includes(file.type)){
+      coverFile.value="";bannerForm.querySelector("output").textContent="Choose a JPG or PNG under 8 MB.";
+    }else{draftCover=URL.createObjectURL(file);bannerForm.querySelector("output").textContent="";}
+    paintCover();
+  };
+  el("restore-cover").onclick=()=>{
+    if(draftCover)URL.revokeObjectURL(draftCover);
+    draftCover="";resetCover=true;coverFile.value="";paintCover();
+  };
+  bannerForm.onsubmit=async event=>{
+    event.preventDefault();const output=bannerForm.querySelector("output"),button=bannerForm.querySelector("button:not([type=button])");
+    button.disabled=true;
+    try{
+      const data=Object.fromEntries(new FormData(bannerForm));
+      if(coverFile.files[0]){
+        const reader=new FileReader();
+        data.cover=await new Promise((resolve,reject)=>{reader.onload=()=>resolve(reader.result.split(",")[1]);reader.onerror=()=>reject(Error("Could not read cover."));reader.readAsDataURL(coverFile.files[0]);});
+      }
+      const saved=await post({...data,action:"banner",reset_cover:resetCover});
+      if(saved.cover_version)savedCover="./guest-cover.jpg?v="+saved.cover_version;
+      else if(resetCover)savedCover=defaultCover;
+      if(draftCover)URL.revokeObjectURL(draftCover);
+      draftCover="";resetCover=false;coverFile.value="";paintCover();output.textContent="Settings saved.";
+    }catch(error){output.textContent=error.message;}finally{button.disabled=false;}
   };
   el("pass-mode").onchange = () => {
     const lan = el("pass-mode").value === "lan";
@@ -85,6 +119,9 @@
     }
     const banner = el("banner-form");
     if (!banner.dataset.loaded) {
+      const names=new Set([...(data.group_names || []),data.banner?.group].filter(Boolean));
+      banner.elements.group.replaceChildren(new Option("This event only",""),...Array.from(names,name=>new Option(name,name)));
+      savedCover=data.banner?.cover_version?"./guest-cover.jpg?v="+data.banner.cover_version:data.hero==="as-film"?"./assets/as-film-studio.jpg":defaultCover;
       for (const key of ["heading","eyebrow","caption","group"]) banner.elements[key].value = data.banner?.[key] || "";
       banner.dataset.loaded = "yes";
     }
@@ -94,6 +131,7 @@
       el("event-name").textContent = data.event_name;
       document.title = data.event_name + " · QR Photography";
     }
+    paintCover();
     const filter = el("photographer-filter");
     const selected = filter.value;
     const names = data.photographers || [];
@@ -109,7 +147,7 @@
       check.type = "checkbox"; check.value = photo.number; check.setAttribute("aria-label",photo.code);
       const image = new Image(); image.loading = "lazy"; image.alt = ""; image.src = "./operator-media/"+photo.number+"/thumb.jpg";
       const detail = document.createElement("span");
-      detail.textContent = [photo.code,photo.photographer,labels[photo.session],labels[photo.zone],photo.captured.replace("T"," "),photo.visible ? "Live":"Held",photo.retouched ? "Retouch":"Original","AI "+(labels[photo.analysis] || photo.analysis),(photo.flags || "").replace("Semak mata","Check eyes").replace("Mungkin kabur","Possibly blurred")].filter(Boolean).join(" · ");
+      detail.textContent = [photo.code,photo.photographer,labels[photo.session],labels[photo.zone],photo.captured.replace("T"," "),photo.visible ? "Published":"Awaiting review",photo.retouched ? "Retouch":"Original","AI "+(labels[photo.analysis] || photo.analysis),(photo.flags || "").replace("Semak mata","Check eyes").replace("Mungkin kabur","Possibly blurred")].filter(Boolean).join(" · ");
       const button = document.createElement("button"); button.textContent = "Review retouch"; button.disabled = !data.ai;
       button.onclick = safely(async () => {
         button.disabled = true;
@@ -178,7 +216,7 @@
     el("recent").replaceChildren(...data.photos.slice(0,3).map(photo=>{
       const row=document.createElement("article"), image=new Image(), title=document.createElement("b"), state=document.createElement("span");
       image.className="thumb"; image.src="./operator-media/"+photo.number+"/thumb.jpg";
-      title.textContent=photo.code; state.textContent=photo.visible?"● Published":"○ In review";
+      title.textContent=photo.code; state.textContent=photo.visible?"● Published":"○ Awaiting review";
       row.append(image,title,state);return row;
     }));
     if(!data.total) el("recent").textContent="Imported photos and guest submissions will appear here.";
@@ -188,7 +226,7 @@
       el(panel).hidden=tab!==id;el(tab).setAttribute("aria-current",String(tab===id));
     }
     if(view==="overview")overview().catch(()=>el("recent").textContent="Could not load the collection. Reopen Overview to retry.");
-    if(view==="manage")safely(refresh)();
+    if(view==="manage"){el("review").value="held";page=1;safely(refresh)();}
   };
   document.querySelectorAll("[data-open]").forEach(button=>button.onclick=()=>el(button.dataset.open).click());
 

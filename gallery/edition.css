@@ -5,3 +5,5 @@ html[data-tone=dark] body:not(.desk),html[data-tone=dark] body .find-panel,html[
 button.tone-switch{display:inline-flex!important;align-items:center;gap:10px;background:transparent;color:inherit;border:0;cursor:pointer;font:600 14px "Segoe UI",sans-serif}
 button.tone-switch::after{content:"";display:inline-block;width:42px;height:24px;border-radius:20px;background:radial-gradient(circle at 12px 12px,#fff 0 8px,transparent 9px),#67737b}
 button.tone-switch[aria-checked=true]::after{background:radial-gradient(circle at 30px 12px,white 0 8px,transparent 9px),#8f72ed}
+
+button.tone-switch::after{display:none}button.tone-switch span{position:relative;isolation:isolate;border-radius:24px;padding:4px 9px;background:#344a48;color:#f5f4dd;letter-spacing:1px;font-size:15px;white-space:nowrap}button.tone-switch span::before{content:"";position:absolute;z-index:-1;top:3px;bottom:3px;left:4px;width:24px;border-radius:20px;background:#7d6932;transition:transform .16s ease}button.tone-switch[aria-checked=true] span::before{background:#735da4;transform:translateX(25px)}@media(prefers-reduced-motion:reduce){button.tone-switch span::before{transition:none}}

@@ -31,7 +31,7 @@
         <img src="./assets/mark.svg" alt="" width="36" height="36">
         <span>QR <strong>Photography</strong></span>
       </a>
-      <button class="tone-switch" type="button" role="switch" aria-checked="false" data-tone-button>☾　Dark mode</button><button class="button button-outline qr-trigger" id="open-qr" type="button">
+      <button class="tone-switch" type="button" role="switch" aria-checked="false" data-tone-button aria-label="Dark mode">Appearance <span aria-hidden="true">☀　☾</span></button><button class="button button-outline qr-trigger" id="open-qr" type="button">
         <svg class="icon" aria-hidden="true"><use href="#i-qr"/></svg> Event QR code
       </button>
     </div>
@@ -114,7 +114,7 @@
 
     </section>
 
-    <details id="community" class="find-panel"><summary>Share your event photos</summary><p>Choose a photo from your phone. The operator reviews it before it appears here.</p><form id="submission"><label class="pick-guest"><span id="picked-name">＋ Choose your photo</span><input type="file" id="guest-file" accept="image/*" required></label><button class="button button-dark">Send for review</button></form><p id="receipt" role="status"></p></details><dialog id="received-dialog"><h2>Photo received</h2><p id="received-code"></p><p>The operator will review your photo before publishing it. Tap Refresh in the collection to see newly published photos.</p><form method="dialog"><button class="button button-dark">Got it</button></form></dialog><section class="gallery-section" id="galeri" aria-labelledby="gallery-title">
+    <details id="community" class="find-panel"><summary>Share your event photos</summary><p>Choose a photo from your phone. The operator reviews it before it appears here.</p><form id="submission"><label class="pick-guest"><span id="picked-name">＋ Choose your photo</span><input type="file" id="guest-file" accept="image/*" required></label><button class="button button-dark">Send for review</button></form><p id="receipt" role="status"></p></details><dialog id="received-dialog"><h2>Photo received</h2><p id="received-code"></p><p>Tap Refresh after the operator approves your photo.</p><form method="dialog"><button class="button button-dark">Got it</button></form></dialog><section class="gallery-section" id="galeri" aria-labelledby="gallery-title">
       <div class="gallery-heading">
         <div>
           <h2 id="gallery-title" tabindex="-1">Photo collection</h2>

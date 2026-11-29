@@ -7,6 +7,23 @@ import sqlite3
 
 
 def preferences(store, update=None):
+    image_data=None
+    if update and update.get("cover"):
+        from base64 import b64decode
+        from PIL import Image, ImageOps
+        import hashlib
+        raw=b64decode(update["cover"],validate=True)
+        if len(raw)>8*1024*1024:raise ValueError("Choose a JPG or PNG under 8 MB.")
+        try:
+            with Image.open(BytesIO(raw)) as image:
+                if image.format not in {"JPEG","PNG"} or image.width*image.height>32_000_000:
+                    raise ValueError("Choose a JPG or PNG under 32 megapixels.")
+                image=ImageOps.exif_transpose(image).convert("RGB")
+                image.thumbnail((1920,1920))
+                output=BytesIO();image.save(output,"JPEG",quality=88)
+                image_data=output.getvalue()
+        except (Image.DecompressionBombError,OSError) as exc:
+            raise ValueError("Could not open the cover image.") from exc
     with closing(store.connect()) as db, db:
         db.execute("CREATE TABLE IF NOT EXISTS guest_preferences(id INTEGER PRIMARY KEY, data TEXT NOT NULL)")
         row = db.execute("SELECT data FROM guest_preferences WHERE id=1").fetchone()
@@ -17,8 +34,23 @@ def preferences(store, update=None):
                 if not isinstance(value,str) or len(value)>limit:
                     raise ValueError("Banner or group text is too long.")
                 values[key]=value.strip()
+            if image_data is not None or update.get("reset_cover"):
+                db.execute("CREATE TABLE IF NOT EXISTS guest_cover(id INTEGER PRIMARY KEY,image BLOB NOT NULL)")
+                db.execute("DELETE FROM guest_cover")
+                db.execute("UPDATE event_settings SET hero='default' WHERE id=1")
+                values.pop("cover_version",None)
+                if image_data is not None:
+                    db.execute("INSERT INTO guest_cover VALUES(1,?)",(image_data,))
+                    values["cover_version"]=hashlib.sha256(image_data).hexdigest()[:16]
             db.execute("INSERT OR REPLACE INTO guest_preferences VALUES(1,?)",(json.dumps(values),))
         return values
+
+def cover(store):
+    with closing(store.connect()) as db:
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='guest_cover'").fetchone():
+            row=db.execute("SELECT image FROM guest_cover WHERE id=1").fetchone()
+            if row:return row[0]
+    return None
 
 def submit(server, raw):
     from PIL import Image, ImageOps

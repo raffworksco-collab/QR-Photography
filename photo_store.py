@@ -99,6 +99,9 @@ class PhotoStore:
                                      ("analysis", "TEXT DEFAULT 'pending'"), ("flags", "TEXT DEFAULT ''"), ("photographer", "TEXT NOT NULL DEFAULT ''")):
                 if name not in columns:
                     db.execute(f"ALTER TABLE photos ADD COLUMN {name} {definition}")
+            if "source" not in {row[1] for row in db.execute("PRAGMA table_info(photos)")}:
+                db.execute("ALTER TABLE photos ADD COLUMN source TEXT NOT NULL DEFAULT 'operator'")
+                db.execute("UPDATE photos SET source=CASE WHEN photographer='Guest submission' THEN 'guest' WHEN photographer!='' THEN 'photographer' ELSE 'operator' END")
             db.execute("CREATE TABLE IF NOT EXISTS counters(name TEXT PRIMARY KEY, value INTEGER NOT NULL)")
             db.execute("INSERT OR IGNORE INTO counters SELECT prefix, MAX(sequence) FROM photos GROUP BY prefix")
             db.execute("INSERT OR IGNORE INTO counters SELECT '#id', COALESCE(MAX(id),0) FROM photos")
@@ -165,7 +168,8 @@ class PhotoStore:
         with closing(self.connect()) as db, db:
             db.execute("UPDATE event_settings SET auto_publish=? WHERE id=1", (enabled,))
 
-    def import_photo(self, variants, session, zone, fallback, prefix="KON", hold=False, photographer="", include_visibility=False):
+    def import_photo(self, variants, session, zone, fallback, prefix="KON", hold=False, photographer="", include_visibility=False, source=None):
+        source = source or ("guest" if photographer=="Guest submission" else "photographer" if photographer else "operator")
         prefix = prefix.strip().upper()
         if not re.fullmatch(PREFIX_PATTERN, prefix, re.ASCII):
             raise ValueError("Use up to 12 letters or numbers starting with A–Z.")
@@ -201,10 +205,10 @@ class PhotoStore:
                 temporary.replace(folder / f"{name}.jpg")
             sequence = self.allocate(db, prefix)
             db.execute(
-                "INSERT INTO photos(id,digest,captured,minutes,session,zone,prefix,sequence,visible,photographer) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO photos(id,digest,captured,minutes,session,zone,prefix,sequence,visible,photographer,source) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                 (self.allocate(db, "#id"), digest, timestamp.isoformat(), timestamp.hour * 60 + timestamp.minute,
-                 session, zone, prefix, sequence, int(not hold), photographer),
+                 session, zone, prefix, sequence, int(not hold), photographer, source),
             )
             code = format_code(prefix, sequence)
             return (code, False, not hold) if include_visibility else (code, False)
@@ -216,6 +220,8 @@ class PhotoStore:
             conditions.append("visible=1")
         if operator and params.get("review") == "held":
             conditions.append("visible=0")
+        if operator and params.get("review") == "published":
+            conditions.append("visible=1")
         if operator and params.get("review") == "flagged":
             conditions.append("flags!=''")
         if operator and params.get("photographer"):
@@ -243,6 +249,7 @@ class PhotoStore:
 
         where = " WHERE " + " AND ".join(conditions) if conditions else ""
         direction = "ASC" if params.get("sort") == "oldest" else "DESC"
+        order = "id ASC" if operator and (params.get("review")=="held" or params.get("photographer")=="Guest submission") else f"captured {direction}, id {direction}"
         columns = ("number", "minutes", "session", "zone")
         with closing(self.connect()) as db, db:
             total = db.execute("SELECT count(*) FROM photos" + where, values).fetchone()[0]
@@ -251,7 +258,7 @@ class PhotoStore:
             page = min(max(1, page), max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE))
             rows = db.execute(
                 "SELECT id, minutes, session, zone, prefix, sequence FROM photos" + where
-                + f" ORDER BY captured {direction}, id {direction} LIMIT ? OFFSET ?",
+                + f" ORDER BY {order} LIMIT ? OFFSET ?",
                 (*values, PAGE_SIZE, (page - 1) * PAGE_SIZE),
             )
             photos = [dict(zip(columns, row[:4]), code=format_code(*row[4:])) for row in rows]

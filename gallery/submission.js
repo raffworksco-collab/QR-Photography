@@ -20,7 +20,7 @@ document.getElementById("submission").onsubmit = async event => {
     const result = await response.json();
     if (!response.ok) throw Error(result.error);
     status.textContent = (result.duplicate ? "Already received · " : "Sent for review · ") + result.code;
-    document.getElementById("received-code").textContent=status.textContent;
+    document.getElementById("received-code").textContent=result.code;
     document.getElementById("received-dialog").showModal();
     form.reset(); guestPicker.onchange();
   } catch(error) { status.textContent = "Upload failed. "+error.message+" Try again."; }

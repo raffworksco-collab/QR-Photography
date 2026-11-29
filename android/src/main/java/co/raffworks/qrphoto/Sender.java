@@ -29,6 +29,7 @@ public class Sender extends Activity {
     private LinearLayout screen;
     private final List<LinearLayout> panels=new ArrayList<>();
     private Switch themeButton;
+    private Button disconnect;
     private final java.util.List<TextView> themedLabels = new ArrayList<>();
     private final java.util.List<Button> themedButtons = new ArrayList<>();
     private TextView waiting, received, failed;
@@ -111,6 +112,17 @@ public class Sender extends Activity {
         scan = button(station,"Connect to event",v -> new IntentIntegrator(this)
             .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE).setPrompt("Scan the crew pass on the operator desk")
             .setCaptureActivity(PortraitScanner.class).setBeepEnabled(false).setOrientationLocked(false).initiateScan());
+        disconnect=button(station,"Disconnect event",v->{
+            String id=event();
+            if(id.isEmpty())return;
+            new AlertDialog.Builder(this).setTitle("Disconnect event?")
+                .setMessage("Queued photos for this event will resume when you reconnect.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Disconnect",(dialog,which)->{
+                    stopUSB();
+                    prefs.edit().remove("event").remove(id+"host").remove(id+"key").apply();
+                    offset=0;message="Disconnected.";applyTheme();refresh();
+                }).show();
+        });
         LinearLayout capture=panel(box);
         label(capture,"Photo transfer",22,true).setTypeface(Typeface.SERIF);
         LinearLayout transfer = new LinearLayout(this); capture.addView(transfer);
@@ -136,6 +148,10 @@ public class Sender extends Activity {
         history.setTextIsSelectable(true);
         newer = button(archive,"Newer receipts",v->{offset=Math.max(0,offset-20);refresh();});
         older = button(archive,"Older receipts",v->{offset+=20;refresh();});
+        try{
+            String version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;
+            label(box,"QR Photographer · Version "+version,13,false);
+        }catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
         applyTheme();
         box.setFocusableInTouchMode(true);
         box.requestFocus();
@@ -246,7 +262,7 @@ public class Sender extends Activity {
             if (prefs.contains(id+"key") && !key.equals(prefs.getString(id+"key",""))) throw new IOException();
             String eventLabel = name!=null && !name.isEmpty() && name.length()<=70 ? name :
                 (tag!=null && tag.matches("[A-Z][A-Z0-9]{0,11}")?tag:id.substring(0,8));
-            new AlertDialog.Builder(this).setTitle("Pair dengan laptop?")
+            new AlertDialog.Builder(this).setTitle("Connect to event?")
                 .setMessage(host+"\nEvent "+eventLabel)
                 .setNegativeButton("Cancel",null).setPositiveButton("Pair",(d,w)->{
                     stopUSB();
@@ -267,7 +283,8 @@ public class Sender extends Activity {
     private void refresh() {
         String id=event();
         boolean paired=!id.isEmpty();
-        setLabel(status,paired?"Event "+prefs.getString(id+"label",id.substring(0,8)):"Camera station");
+        disconnect.setVisibility(paired?View.VISIBLE:View.GONE);
+        setLabel(status,paired?"Connected to "+prefs.getString(id+"label",id.substring(0,8)):"Camera station");
         for(View view:new View[]{filesButton,usbButton,summary,history,receiptTitle,cameraStatus,photographer,waiting,received,failed})
             view.setVisibility(View.VISIBLE);
         setLabel(usbButton,running?"Stop USB transfer":"Start USB transfer");
@@ -371,6 +388,7 @@ public class Sender extends Activity {
                 c.setRequestProperty("X-QR-Event",id);
                 String creditedName = prefs.getString("photographer","");
                 c.setRequestProperty("X-QR-Photographer",URLEncoder.encode(creditedName,"UTF-8").replace("+","%20"));
+                if(!event().equals(id))return;
                 c.connect();
                 receipts.state(id,item,"Sending to laptop");
                 try(InputStream in=new FileInputStream(file);OutputStream out=c.getOutputStream()){copy(in,out,LIMIT);}

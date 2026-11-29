@@ -29,6 +29,9 @@ def dispatch(server, command, body):
         result["banner"]=guest_features.preferences(server.photos)
         result["event_name"] = getattr(server, "event_name", "")
         data = json.dumps(result).encode()
+    elif path == "guest-cover.jpg":
+        data=guest_features.cover(server.photos) or b""
+        status=200 if data else 404
     elif path == "event-qr.svg":
         data = server.event_qr
     elif path in ("api/selfie","api/guest-upload"):
@@ -90,5 +93,9 @@ def start_link(server):
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
 
-    server.stop_relay = stopped.set
-    Thread(target=lambda: asyncio.run(run()), daemon=True).start()
+    worker=Thread(target=lambda: asyncio.run(run()),daemon=True)
+    def stop():
+        stopped.set()
+        worker.join()
+    server.stop_relay=stop
+    worker.start()

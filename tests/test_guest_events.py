@@ -28,6 +28,7 @@ class GuestEvents(unittest.TestCase):
             for server in events:
                 key = server.event_name
                 server.set_group = lambda group, key=key: desk.events[key].update(group=group)
+                server.group_names = lambda: list(desk.events)
                 server.search_events = lambda key=key: desk.linked_events(key)
             browser = stack.enter_context(sync_playwright()).chromium.launch(channel="chrome")
             stack.callback(browser.close)
@@ -37,7 +38,7 @@ class GuestEvents(unittest.TestCase):
             for server in events:
                 operator.goto(server.origin+"/admin.html")
                 operator.locator("#settings").click()
-                operator.locator("#banner-form[data-loaded=yes] input[name=group]").fill("Convocation")
+                operator.locator("#banner-form[data-loaded=yes] select[name=group]").select_option("Hall 1")
                 operator.get_by_role("button",name="Save settings").click()
                 expect(operator.locator("#banner-form output")).to_have_text("Settings saved.")
                 guest.goto(server.origin)

@@ -81,7 +81,8 @@ class PhotoAI:
                 except Exception as exc:
                     print(f"Indeks AI: {exc}", flush=True)
                 self.stopped.wait(2)
-        Thread(target=worker, daemon=True).start()
+        self.worker=Thread(target=worker,daemon=True)
+        self.worker.start()
 
     def selfie_vector(self, data):
         vecs, _, _ = self.analyze(self.read(BytesIO(data)))
