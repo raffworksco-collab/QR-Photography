@@ -1,11 +1,11 @@
-<!doctype html><html lang="ms"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer"><link rel="icon" href="./assets/mark.svg" type="image/svg+xml"><title>Pair photographer</title><link rel="stylesheet" href="./styles.css">
-<main class="shell find-section"><h1>Sambungkan jurugambar</h1><p id="info">Pasang APK QR Photographer, kemudian buka event dalam app.</p><a class="button button-dark" id="open" hidden>Buka QR Photographer</a></main>
+<main class="shell find-section"><h1>Connect photographer</h1><p id="info">Install QR Photographer, then open the event in the app.</p><a class="button button-dark" id="open" hidden>Open QR Photographer</a></main>
 <script>
 const match = /^#([a-f0-9]{32})\/([a-f0-9]{64})$/.exec(location.hash);
 if (match) {
   const link = document.getElementById("open");
   link.href = "qrphoto://pair/"+match[1]+"?host="+encodeURIComponent(location.origin)+"&key="+match[2]+"&prefix="+encodeURIComponent(new URLSearchParams(location.search).get("prefix")||"")+"&name="+encodeURIComponent(new URLSearchParams(location.search).get("name")||"");
   link.hidden = false;
-} else document.getElementById("info").textContent="Imbas QR Sambungan Jurugambar pada panel operator.";
+} else document.getElementById("info").textContent="Scan the crew pass on the operator desk.";
 </script></html>

@@ -18,6 +18,9 @@ const controls = [...form.elements];
 const batchStates = ["waiting", "working", "live", "held", "duplicate", "failed"];
 let entries = [];
 let selectedFiles = [];
+const localTime=new Date();
+localTime.setMinutes(localTime.getMinutes()-localTime.getTimezoneOffset());
+document.getElementById("fallback").value=localTime.toISOString().slice(0,16);
 let counts = Object.fromEntries(batchStates.map((state) => [state, 0]));
 let running = false;
 let pauseRequested = false;
@@ -37,10 +40,10 @@ function refreshSelection() {
   selectedFiles = Array.from(input.files).filter((file) => /\.jpe?g$/i.test(file.name));
   selectionStatus.hidden = input.files.length === 0;
   const ignored = input.files.length - selectedFiles.length;
-  selectionStatus.textContent = `${selectedFiles.length} JPG dipilih` +
-    (ignored ? ` · ${ignored} fail lain dilangkau` : "");
+  selectionStatus.textContent = `${selectedFiles.length} JPG selected` +
+    (ignored ? ` · ${ignored} other files skipped` : "");
   upload.disabled = selectedFiles.length === 0;
-  upload.textContent = bulk ? "Upload folder" : "Upload JPG";
+  upload.textContent = bulk ? "Upload folder" : "Import photos";
 }
 
 function resizedJpeg(image, limit, quality) {
@@ -52,7 +55,7 @@ function resizedJpeg(image, limit, quality) {
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (blob) resolve(blob);
-      else reject(new Error("Browser gagal menghasilkan preview."));
+      else reject(new Error("Could not generate preview."));
     }, "image/jpeg", quality);
   });
 }
@@ -68,7 +71,7 @@ async function variants(file) {
       preview: await resizedJpeg(image, 1440, .84)
     };
   } catch {
-    throw new Error("JPG tak dapat dibuka atau diproses.");
+    throw new Error("Could not read JPG.");
   } finally {
     URL.revokeObjectURL(source);
   }
@@ -76,7 +79,7 @@ async function variants(file) {
 
 async function sendPhoto(entry) {
   if (!/\.jpe?g$/i.test(entry.file.name) || entry.file.size > 40 * 1024 * 1024) {
-    throw new Error("Pilih JPG sehingga 40 MB.");
+    throw new Error("Choose a JPG under 40 MB.");
   }
 
   const body = new FormData();
@@ -95,17 +98,17 @@ async function sendPhoto(entry) {
         body
       });
       const result = await response.json().catch(() => null);
-      if (response.ok && !result) throw new TypeError("Respons upload tidak lengkap.");
+      if (response.ok && !result) throw new TypeError("Incomplete upload response.");
       if (response.ok) return result;
-      if (!result && response.status >= 500) throw new TypeError("Server belum tersedia.");
-      if (response.status < 500) throw new Error(result?.error || "Server menolak fail ini.");
+      if (!result && response.status >= 500) throw new TypeError("Server unavailable.");
+      if (response.status < 500) throw new Error(result?.error || "Server rejected this file.");
       if (attempt === 2 || pauseRequested) {
-        throw new UploadInterrupted(result?.error || "Server belum tersedia.");
+        throw new UploadInterrupted(result?.error || "Server unavailable.");
       }
     } catch (error) {
       if (!(error instanceof TypeError) && error.name !== "TimeoutError") throw error;
       if (attempt === 2 || error.name === "TimeoutError" || pauseRequested) {
-        throw new UploadInterrupted("Upload belum disahkan. Semak sambungan dan cuba semula.");
+        throw new UploadInterrupted("Upload unconfirmed. Check your connection and retry.");
       }
     }
     await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)));
@@ -118,8 +121,8 @@ function updateSummary() {
   progress.max = Math.max(1, entries.length);
   progress.value = finished;
   summary.textContent =
-    `${finished}/${entries.length} diproses · ${counts.live} Live · ${counts.held} ditahan · ` +
-    `${counts.duplicate} sudah ada · ${counts.failed} gagal · ${counts.working} sedang diproses · ${counts.waiting} menunggu`;
+    `${finished}/${entries.length} processed · ${counts.live} Live · ${counts.held} held · ` +
+    `${counts.duplicate} duplicates · ${counts.failed} failed · ${counts.working} processing · ${counts.waiting} waiting`;
   retry.hidden = !counts.failed;
   retry.disabled = running;
   resume.hidden = running || !counts.waiting;
@@ -146,21 +149,21 @@ async function runBatch(pending) {
   try {
     for (const entry of pending) {
       if (pauseRequested) break;
-      updateEntry(entry, "working", "Sedang diproses");
+      updateEntry(entry, "working", "Processing");
       try {
         const { code, duplicate, visible } = await sendPhoto(entry);
         const status = duplicate ? "duplicate" : visible ? "live" : "held";
-        updateEntry(entry, status, `${code} · ${duplicate ? "Sudah ada" : visible ? "Live" : "Ditahan"}`);
+        updateEntry(entry, status, `${code} · ${duplicate ? (visible ? "Already published" : "Already received · held for review") : visible ? "Live" : "Held"}`);
       } catch (error) {
         updateEntry(entry, "failed", error.message);
         if (error instanceof UploadInterrupted) {
-          batchMessage.textContent = "Batch dijeda. Semak mesej pada fail yang gagal, cuba semula, kemudian sambung fail menunggu.";
+          batchMessage.textContent = "Batch paused. Retry failed files, then resume the queue.";
           break;
         }
       }
     }
-    if (pauseRequested && batchMessage.textContent === "Menunggu fail semasa selesai…") {
-      batchMessage.textContent = counts.waiting ? "Batch dijeda. Tekan Sambung fail menunggu untuk teruskan." : "";
+    if (pauseRequested && batchMessage.textContent === "Waiting for current file…") {
+      batchMessage.textContent = counts.waiting ? "Batch paused. Resume queued files to continue." : "";
     }
   } finally {
     running = false;
@@ -176,11 +179,11 @@ form.addEventListener("change", (event) => {
   if (event.target.name === "mode" || event.target.type === "file") refreshSelection();
 });
 
-form.addEventListener("submit", (event) => {
+form.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (running || !selectedFiles.length) return;
   if ((counts.waiting || counts.failed) &&
-      !confirm("Batch ini masih ada fail menunggu atau gagal. Gantikan dengan batch baharu?")) return;
+      !await deskConfirm("Replace this batch and its remaining files?")) return;
   const data = new FormData(form);
   const metadata = Object.fromEntries(["session", "zone", "fallback", "prefix"].map((name) => [name, data.get(name)]));
   metadata.hold = "event";
@@ -192,7 +195,7 @@ form.addEventListener("submit", (event) => {
   counts.waiting = entries.length;
   const list = document.createDocumentFragment();
   for (const entry of entries) {
-    entry.row.textContent = `${entry.path} · Menunggu`;
+    entry.row.textContent = `${entry.path} · Waiting`;
     list.appendChild(entry.row);
   }
   rows.replaceChildren(list);
@@ -205,7 +208,7 @@ retry.addEventListener("click", () => {
   const failed = entries.filter((entry) => entry.status === "failed");
   for (const entry of failed) {
     entry.metadata.fallback = document.getElementById("fallback").value;
-    updateEntry(entry, "waiting", "Menunggu");
+    updateEntry(entry, "waiting", "Waiting");
   }
   runBatch(failed);
 });
@@ -213,7 +216,7 @@ retry.addEventListener("click", () => {
 pause.addEventListener("click", () => {
   pauseRequested = true;
   pause.disabled = true;
-  batchMessage.textContent = "Menunggu fail semasa selesai…";
+  batchMessage.textContent = "Waiting for current file…";
 });
 resume.addEventListener("click", () => runBatch(entries.filter((entry) => entry.status === "waiting")));
 window.addEventListener("beforeunload", (event) => {
@@ -228,8 +231,9 @@ document.getElementById("pair-phone").onclick = async () => {
   const status = document.getElementById("phone-status");
   const fields = form.elements;
   const settings = {prefix:fields.prefix.value, session:fields.session.value, zone:fields.zone.value};
-  status.textContent = "Menyediakan pairing…";
+  status.textContent = "Preparing pass…";
   phoneQR.hidden = true;
+  document.getElementById("crew-link").value = "";
   phoneDialog.showModal();
   try {
     const response = await fetch("./api/photographer/pair", {method:"POST",
@@ -238,7 +242,24 @@ document.getElementById("pair-phone").onclick = async () => {
     if (phoneQR.src.startsWith("blob:")) URL.revokeObjectURL(phoneQR.src);
     phoneQR.src = URL.createObjectURL(await response.blob());
     phoneQR.hidden = false;
-    status.textContent = settings.prefix+" · "+settings.session+" · "+settings.zone+
-      ". Dalam app jurugambar, tekan Imbas QR Operator pada Wi-Fi event.";
+    const pass = await fetch("./api/photographer/pair",{method:"POST",headers:{"Accept":"application/json","Content-Type":"application/json","X-QR-Upload":"1"},body:JSON.stringify(settings)});
+    if (!pass.ok) throw Error("Could not load the crew link.");
+    document.getElementById("crew-link").value = (await pass.json()).url;
+    status.textContent = settings.prefix+" · "+fields.session.selectedOptions[0].text+" · "+fields.zone.selectedOptions[0].text+
+      ". Open the crew pass on a phone connected to the event Wi-Fi.";
   } catch (err) { status.textContent = err.message; }
 };
+
+document.getElementById("copy-crew").onclick=async()=>{
+ const field=document.getElementById("crew-link");if(!field.value)return;
+ const status=document.getElementById("phone-status");
+ try{if(navigator.clipboard)await navigator.clipboard.writeText(field.value);else{field.select();if(!document.execCommand("copy"))throw Error();}status.textContent="Crew link copied.";}
+ catch{field.select();status.textContent="Press Ctrl+C to copy the selected link.";}
+};
+function deskConfirm(message){
+ const dialog=document.getElementById("decision");
+ document.getElementById("decision-title").textContent="Confirm changes";
+ document.getElementById("decision-text").textContent=message;
+ dialog.returnValue="cancel";dialog.showModal();
+ return new Promise(resolve=>dialog.addEventListener("close",()=>resolve(dialog.returnValue==="yes"),{once:true}));
+}

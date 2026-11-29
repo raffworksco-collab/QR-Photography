@@ -1,3 +1,4 @@
+import guest_features
 import argparse
 from email import policy
 from email.parser import BytesParser
@@ -125,7 +126,9 @@ class GalleryHandler(SimpleHTTPRequestHandler):
                     return self.send_data(qr_svg(GATEWAY + "/"), "image/svg+xml")
                 return self.send_data(qr_png(GATEWAY + "/"), "image/png")
             url = getattr(self.server, "public_url", self.server.origin + "/?via=qr")
-            return self.send_data(qr_png(url),"image/png")
+            return self.send_data(qr_png(self.server.origin+"/?via=qr" if request.query=="lan" else url),"image/png")
+        if request.path == "/lan-qr.svg":
+            return self.send_data(qr_svg(self.server.origin+"/?via=qr"),"image/svg+xml")
         if request.path == "/health":
             return self.send_json({"status": "ok", "service": "qr-photography"})
         if request.path == "/event-qr.svg":
@@ -133,6 +136,7 @@ class GalleryHandler(SimpleHTTPRequestHandler):
             return
         if request.path == "/api/photos":
             result = self.server.photos.search(dict(parse_qsl(request.query, keep_blank_values=True)))
+            result["banner"] = guest_features.preferences(self.server.photos)
             result["event_name"] = getattr(self.server, "event_name", "")
             return self.send_json(result)
 
@@ -152,6 +156,7 @@ class GalleryHandler(SimpleHTTPRequestHandler):
             if not self.local_operator():
                 return self.send_error(403)
             result = self.server.photos.search(dict(parse_qsl(request.query)), operator=True)
+            result["banner"] = guest_features.preferences(self.server.photos)
             result["event_name"] = getattr(self.server, "event_name", "")
             result["ai"] = getattr(self.server, "ai", None) is not None
             return self.send_json(result)
@@ -203,18 +208,28 @@ class GalleryHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/photographer/upload":
             from photographer import receive
             return receive(self)
+        if self.path == "/api/guest-upload":
+            if self.headers.get("Origin")!=self.server.origin: return self.send_error(403)
+            try:
+                size=int(self.headers.get("Content-Length",0))
+                if not 0<size<=4_000_000: return self.send_json({"error":"Choose a photo under 4 MB."},413)
+                return self.send_json(guest_features.submit(self.server,self.rfile.read(size)),201)
+            except ImportError:
+                return self.send_json({"error":"Install the image dependencies on the host."},503)
+            except (ValueError,OSError):
+                return self.send_json({"error":"Could not import this image. Choose a smaller JPG or PNG."},400)
         if self.path == "/api/selfie":
             if self.headers.get("Origin") != self.server.origin or self.headers.get("Content-Type") != "image/jpeg":
                 return self.send_error(403)
             if not getattr(self.server, "ai", None):
-                return self.send_json({"error":"AI belum aktif di laptop operator."}, 503)
+                return self.send_json({"error":"Face search is unavailable on this host."}, 503)
             if not self.server.selfie_slot.acquire(blocking=False):
-                return self.send_json({"error":"Carian sedang sibuk. Cuba sebentar lagi."}, 429)
+                return self.send_json({"error":"Another search is in progress. Try again shortly."}, 429)
             try:
                 length = int(self.headers.get("Content-Length",0))
                 if not 0 < length <= 4_000_000:
-                    raise ValueError("Pilih selfie sehingga 4 MB.")
-                return self.send_json(self.server.ai.search(self.rfile.read(length)))
+                    raise ValueError("Choose a selfie under 4 MB.")
+                return self.send_json(guest_features.search(self.server,self.rfile.read(length),only=self.headers.get("X-Retry-Event","")))
             except (OSError, ValueError) as exc:
                 return self.send_json({"error":str(exc)}, 400)
             finally:
@@ -224,17 +239,23 @@ class GalleryHandler(SimpleHTTPRequestHandler):
             return
         if (not self.local_operator() or self.headers.get("Origin") != self.server.origin
                 or self.headers.get("X-QR-Upload") != "1"):
-            self.reject_upload("Import dibenarkan dari laptop server sahaja.",403)
+            self.reject_upload("Import from the operator laptop.",403)
             return
 
         try:
             length = int(self.headers.get("Content-Length", 0))
             if self.path == "/api/manage":
                 if not 0 < length <= 65536:
-                    raise ValueError("Pilihan terlalu besar.")
+                    raise ValueError("Selection too large.")
                 data = json.loads(self.rfile.read(length))
                 if not isinstance(data, dict):
-                    raise ValueError("Format tidak sah.")
+                    raise ValueError("Invalid format.")
+                if data.get("action") == "zone":
+                    return self.send_json(self.server.photos.change_zone(data.get("label"), data.get("remove")))
+                if data.get("action") == "banner":
+                    prefs=guest_features.preferences(self.server.photos,data)
+                    if hasattr(self.server,"set_group"):self.server.set_group(prefs["group"])
+                    return self.send_json(prefs)
                 if data.get("action") == "primary":
                     from primary import choose
                     choose(self.server)
@@ -244,16 +265,16 @@ class GalleryHandler(SimpleHTTPRequestHandler):
                     return self.send_json({"auto_publish":data["enabled"]})
                 if data.get("action") == "generate":
                     if not getattr(self.server, "ai", None):
-                        raise ValueError("AI belum aktif. Jalankan Setup-AI.bat.")
+                        raise ValueError("AI unavailable. Run Setup-AI.bat.")
                     self.server.ai.retouch(int(data["number"]))
                     return self.send_json({"ok":True})
                 return self.send_json(self.server.photos.manage(data))
             if not 0 < length <= 42 * 1024 * 1024:
-                self.send_json({"error": "Fail terlalu besar. Had JPG asal ialah 40 MB."}, 413)
+                self.send_json({"error": "File too large. The original JPG limit is 40 MB."}, 413)
                 return
             mime = self.headers.get("Content-Type", "")
             if not mime.startswith("multipart/form-data;"):
-                raise ValueError("Format upload tidak sah.")
+                raise ValueError("Invalid upload format.")
             envelope = f"Content-Type: {mime}\r\nMIME-Version: 1.0\r\n\r\n".encode()
             parts = BytesParser(policy=policy.default).parsebytes(envelope + self.rfile.read(length))
             data = {
@@ -262,7 +283,7 @@ class GalleryHandler(SimpleHTTPRequestHandler):
             }
             variants = {name: data[name].get_payload(decode=True) for name in VARIANTS}
             if len(variants["original"]) > 40 * 1024 * 1024:
-                raise ValueError("Had JPG asal ialah 40 MB.")
+                raise ValueError("The original JPG limit is 40 MB.")
             hold = data["hold"].get_content().strip() if "hold" in data else ""
             code, duplicate, visible = self.server.photos.import_photo(
                 variants, data["session"].get_content().strip(), data["zone"].get_content().strip(),
@@ -272,10 +293,10 @@ class GalleryHandler(SimpleHTTPRequestHandler):
                 include_visibility=True,
             )
         except (KeyError, ValueError, TypeError) as error:
-            self.send_json({"error": str(error) if isinstance(error, ValueError) else "Data batch tidak lengkap."}, 400)
+            self.send_json({"error": str(error) if isinstance(error, ValueError) else "Incomplete batch."}, 400)
             return
         except (OSError, sqlite3.Error):
-            self.send_json({"error": "Storan gagal. Semak ruang disk dan cuba semula."}, 503)
+            self.send_json({"error": "Could not save. Check free disk space and retry."}, 503)
             return
 
         self.send_json({"code": code, "duplicate": duplicate, **({"visible":visible} if hold == "event" else {})}, 200 if duplicate else 201)

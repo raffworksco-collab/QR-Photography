@@ -1,14 +1,14 @@
 """Windows operator window and LAN gallery host."""
 from functools import partial
 from pathlib import Path
-from threading import BoundedSemaphore, Thread
+from threading import BoundedSemaphore, Lock, Thread
 from tempfile import TemporaryDirectory
 import json
 import os
 import subprocess
 import sys
 import tkinter as tk
-from tkinter import filedialog, messagebox, simpledialog
+
 
 from start_local import GalleryServer, GalleryHandler, GALLERY, detect_ip, qr_svg
 from event_link import start_link
@@ -78,44 +78,28 @@ class EventDesk:
             self.events = json.loads(self.path.read_text(encoding="utf-8"))
         else:
             self.events = {}
+        self.save_lock = Lock()
         self.servers = {}
         self.address = None
-        self.status = tk.StringVar(value="Pilih Event baharu untuk mula, atau pilih event sedia ada dan buka panel.")
-        banner = tk.Frame(self.root, bg="#123b31", padx=28, pady=20)
-        banner.pack(fill="x")
-        tk.Label(banner, text="QR PHOTOGRAPHY", fg="#a7d9bd", bg="#123b31",
-                 font=("Segoe UI", 10, "bold")).pack(anchor="w")
-        tk.Label(banner, text="Senarai event", fg="white", bg="#123b31",
-                 font=("Segoe UI", 26, "bold")).pack(anchor="w")
-        content = tk.Frame(self.root, bg="#eff4f0", padx=28, pady=16)
-        content.pack(fill="both", expand=True)
-        self.content = content
+        self.status = tk.StringVar(value="Create an event or select an existing event to open its desk.")
         self.theme_path = self.path.with_name("theme.txt")
         self.dark = self.read_theme() == "dark"
-        self.theme_text = tk.StringVar()
-        ttk.Button(banner, textvariable=self.theme_text, command=self.toggle_theme).place(relx=1, x=-12, y=5, anchor="ne")
-        style = ttk.Style(self.root)
-        style.theme_use("clam")
-        self.style = style
-        style.configure("Treeview", rowheight=38, font=("Segoe UI", 10))
-        style.configure("Treeview.Heading", font=("Segoe UI", 10, "bold"))
-        style.configure("TButton", padding=9, font=("Segoe UI", 10))
-        self.table = ttk.Treeview(content, columns=("state", "folder"), show="tree headings", selectmode="browse")
-        for column, title, width in (("#0","Event",230),("state","Status",155),("folder","Folder galeri",385)):
-            self.table.heading(column, text=title, anchor="w")
-            self.table.column(column, width=width)
-        self.table.pack(fill="both", expand=True)
-        self.table.bind("<Double-1>", lambda _: self.open_selected())
-        actions = ttk.Frame(content)
-        actions.pack(fill="x", pady=(14, 0))
-        for label, action in (("Buka panel event", self.open_selected), ("Event baharu", lambda: self.add(True)),
-                              ("Daftar folder lama", lambda: self.add(False)), ("Hentikan event", self.stop_selected)):
-            ttk.Button(actions, text=label, command=action).pack(side="left", padx=(0,8))
-        self.footer = tk.Label(content, textvariable=self.status, anchor="w", bg="#eff4f0", fg="#124635",
-                 font=("Segoe UI",10), wraplength=650, justify="left")
-        self.footer.pack(fill="x", pady=(12, 0))
+        self.selected_folder = None
+        self.render_key = None
+        self.frame = tk.Frame(self.root)
+        self.frame.pack(fill="both", expand=True)
         self.apply_theme()
         self.paint()
+
+    def select_event(self, folder, action):
+        self.selected_folder = folder
+        action()
+
+    def button(self, parent, text, action, primary=False):
+        return tk.Button(parent, text=text, command=action, relief="flat", bd=0, cursor="hand2",
+                         bg="#16665b" if primary else self.panel, fg="white" if primary else self.ink,
+                         activebackground="#b7d8c6", activeforeground="#152b28",
+                         padx=16, pady=9, font=("Segoe UI", 10, "bold"))
 
     def read_theme(self):
         try:
@@ -133,41 +117,101 @@ class EventDesk:
         self.apply_theme()
 
     def apply_theme(self):
-        bg, panel, ink = ("#161e1b", "#212c27", "#e1eee7") if self.dark else ("#eff4f0", "#ffffff", "#163c30")
-        self.root.configure(bg=bg)
-        self.content.configure(bg=bg)
-        self.footer.configure(bg=bg, fg=ink)
-        self.style.configure("Treeview", background=panel, fieldbackground=panel, foreground=ink)
-        self.style.configure("Treeview.Heading", background=bg, foreground=ink)
-        self.style.configure("TButton", background=panel, foreground=ink)
-        self.style.map("TButton", background=[("active", "#b9e8d0")], foreground=[("active", "#143b2e")])
-        self.style.configure("TFrame", background=bg)
-        self.theme_text.set("Tema Cerah" if self.dark else "Tema Gelap")
+        from tkinter import ttk
+        from PIL import Image, ImageOps, ImageTk
+        for widget in self.frame.winfo_children():
+            widget.destroy()
+        bg,self.panel,self.ink = ("#101b1c","#20302f","#eff6ed") if self.dark else ("#ebeae5","#fafaf6","#152e2a")
+        self.frame.configure(bg=bg)
+        bar=tk.Frame(self.frame,bg="#102627",padx=32,pady=8)
+        bar.pack(fill="x")
+        self.app_icon=ImageTk.PhotoImage(Image.open(GALLERY/"assets/mark.ico").resize((34,34)))
+        tk.Label(bar,image=self.app_icon,bg="#102627").pack(side="left")
+        tk.Label(bar,text="QR Photography",bg="#102627",fg="white",font=("Segoe UI",13,"bold")).pack(side="left",padx=10)
+        switch=tk.Canvas(bar,width=137,height=38,bg="#102627",highlightthickness=0,cursor="hand2",takefocus=True)
+        switch.pack(side="right")
+        switch.create_text(4,19,text="☾  Dark mode",anchor="w",fill="white",font=("Segoe UI",10))
+        color="#9675ec" if self.dark else "#677478"
+        switch.create_line(96,19,119,19,width=24,capstyle="round",fill=color)
+        x=119 if self.dark else 96
+        switch.create_oval(x-9,10,x+9,28,fill="white",outline="")
+        for binding in ("<Button-1>","<space>","<Return>"):switch.bind(binding,lambda _:self.toggle_theme())
+        self.style_window(self.root)
+        cover=tk.Canvas(self.frame,height=240,bg="#143b38",highlightthickness=0)
+        cover.pack(fill="x",padx=32,pady=(22,0))
+        source=Image.open(GALLERY/"assets/convocation.webp").convert("RGB")
+        def draw(event):
+            w=max(1,event.width)
+            photo=ImageOps.fit(source,(w,240))
+            mask=Image.linear_gradient("L").rotate(90).resize((w,240)).point(lambda x: int(220-x*.65))
+            photo.paste("#0d2927",(0,0,w,240),mask)
+            self.hero_image=ImageTk.PhotoImage(photo)
+            cover.delete("art")
+            cover.create_image(0,0,anchor="nw",image=self.hero_image,tags="art")
+            cover.tag_lower("art")
+        cover.bind("<Configure>",draw)
+        cover.create_text(28,28,text="WINDOWS OPERATOR",anchor="w",fill="#e4efdb",font=("Segoe UI",10,"bold"))
+        cover.create_text(26,100,text="Photography\nworkspace.",anchor="w",fill="white",font=("Georgia",32))
+        tools=tk.Frame(cover,bg="#173733")
+        self.button(tools,"＋ New event",lambda:self.add(True),True).pack(side="left")
+        self.button(tools,"Register event folder",lambda:self.add(False)).pack(side="left",padx=(6,0))
+        cover.create_window(28,192,anchor="w",window=tools)
+        tk.Label(self.frame,text="Events",bg=bg,fg=self.ink,font=("Georgia",21)).pack(anchor="w",padx=32,pady=(12,5))
+        area=tk.Frame(self.frame,bg=bg);area.pack(fill="both",expand=True,padx=32)
+        canvas=tk.Canvas(area,bg=bg,highlightthickness=0)
+        style=ttk.Style(self.root);style.theme_use("clam")
+        style.layout("Studio.Vertical.TScrollbar",[("Vertical.Scrollbar.trough",{"sticky":"ns","children":[("Vertical.Scrollbar.thumb",{"sticky":"nswe"})]})])
+        style.configure("Studio.Vertical.TScrollbar",width=8,arrowsize=8,background="#768982",troughcolor=bg,lightcolor=bg,darkcolor=bg,borderwidth=0,relief="flat")
+        scroll=ttk.Scrollbar(area,orient="vertical",command=canvas.yview,style="Studio.Vertical.TScrollbar")
+        self.root.bind("<MouseWheel>",lambda e:canvas.yview_scroll(-int(e.delta/120),"units"))
+        scroll.pack(side="right",fill="y");canvas.pack(side="left",fill="both",expand=True)
+        canvas.configure(yscrollcommand=scroll.set)
+        self.cards=tk.Frame(canvas,bg=bg)
+        window=canvas.create_window(0,0,anchor="nw",window=self.cards)
+        canvas.bind("<Configure>",lambda e:canvas.itemconfigure(window,width=e.width))
+        self.cards.bind("<Configure>",lambda e:canvas.configure(scrollregion=canvas.bbox("all")))
+        self.thumbs={}
+        for layout,name in (("default","convocation.webp"),("as-film","as-film-studio.jpg")):
+            self.thumbs[layout]=ImageTk.PhotoImage(ImageOps.fit(Image.open(GALLERY/"assets"/name),(96,68)))
+        tk.Label(self.frame,textvariable=self.status,bg=bg,fg=self.ink,anchor="w").pack(fill="x",padx=32,pady=10)
+        self.render_key=None
+        self.paint()
+
+    def linked_events(self, folder):
+        group = self.events[folder].get("group")
+        return [(item["name"], self.servers.get(key))
+                for key, item in self.events.copy().items()
+                if key == folder or (group and item.get("group") == group)]
 
     def active_events(self):
         return [{"name":server.event_name, "origin":server.origin, "internet":server.gateway_online}
                 for server in self.servers.copy().values()]
 
     def save(self):
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        temp = self.path.with_suffix(".tmp")
-        temp.write_text(json.dumps(self.events, ensure_ascii=False), encoding="utf-8")
-        temp.replace(self.path)
+        with self.save_lock:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            temp = self.path.with_suffix(".tmp")
+            temp.write_text(json.dumps(self.events, ensure_ascii=False), encoding="utf-8")
+            temp.replace(self.path)
 
     def paint(self):
-        for folder, event in self.events.items():
-            server = self.servers.get(folder)
-            state = "Offline"
-            if server:
-                state = {
-                    "online": "Live · LAN + Internet",
-                    "connecting": "Live · LAN, sedang sambung",
-                    "reconnecting": "Live · LAN, cuba sambung semula",
-                }.get(getattr(server, "gateway_state", "lan"), "Live · LAN")
-            if self.table.exists(folder):
-                self.table.set(folder, "state", state)
-            else:
-                self.table.insert("", "end", iid=folder, text=event["name"], values=(state,folder))
+        key=tuple((folder,event["name"],getattr(self.servers.get(folder),"gateway_state",None),folder in self.servers) for folder,event in self.events.items())
+        if key==self.render_key:return
+        self.render_key=key
+        for widget in self.cards.winfo_children():widget.destroy()
+        if not key:
+            tk.Label(self.cards,text="Create your first event or register an existing gallery folder.",anchor="w",padx=18,pady=20,bg=self.panel,fg=self.ink).pack(fill="x")
+        for folder,name,gateway,online in key:
+            row=tk.Frame(self.cards,bg=self.panel,padx=14,pady=10);row.pack(fill="x",pady=(0,7))
+            thumb=self.thumbs.get(self.events[folder].get("hero"),self.thumbs["default"])
+            tk.Label(row,image=thumb,bg=self.panel).pack(side="left")
+            detail=tk.Frame(row,bg=self.panel);detail.pack(side="left",padx=14)
+            state="●  Live · Internet" if gateway=="online" else "●  Live · Wi-Fi" if online else "○  Offline"
+            tk.Label(detail,text=state,bg=self.panel,fg=self.ink,font=("Segoe UI",9)).pack(anchor="w")
+            tk.Label(detail,text=name,bg=self.panel,fg=self.ink,font=("Georgia",17)).pack(anchor="w")
+            self.button(row,"Open workspace ↗",lambda k=folder:self.select_event(k,self.open_selected),True).pack(side="right")
+            self.button(row,"Delete",lambda k=folder:self.remove_event(k)).pack(side="right",padx=5)
+            if online:self.button(row,"Stop",lambda k=folder:self.select_event(k,self.stop_selected)).pack(side="right",padx=8)
 
     def tick(self):
         dark = self.read_theme() == "dark"
@@ -177,73 +221,137 @@ class EventDesk:
         self.paint()
         self.root.after(1500,self.tick)
 
-    def choose_hero(self):
-        from tkinter import ttk
-        dialog = tk.Toplevel(self.root)
-        dialog.title("Pilih hero galeri tetamu")
-        dialog.transient(self.root)
-        dialog.resizable(False, False)
-        frame = ttk.Frame(dialog, padding=22)
-        frame.pack()
-        option = tk.StringVar(value="default")
-        result = None
+    def style_window(self, window):
+        if sys.platform != "win32": return
+        import ctypes
+        window.update_idletasks()
+        hwnd=ctypes.windll.user32.GetParent(window.winfo_id())
+        enabled=ctypes.c_int(int(self.dark))
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd,20,ctypes.byref(enabled),4)
+        window.iconbitmap(str(GALLERY/"assets"/"mark.ico"))
 
-        def confirm():
-            nonlocal result
-            result = option.get()
-            dialog.destroy()
+    def sheet(self,title,description):
+        dlg=tk.Toplevel(self.root)
+        dlg.title(title);dlg.transient(self.root);dlg.configure(bg=self.panel,padx=25,pady=22)
+        tk.Label(dlg,text=title,font=("Georgia",22),bg=self.panel,fg=self.ink).pack(anchor="w")
+        tk.Label(dlg,text=description,wraplength=460,justify="left",bg=self.panel,fg=self.ink,pady=10).pack(anchor="w")
+        dlg.bind("<Escape>",lambda _:dlg.destroy())
+        self.style_window(dlg);dlg.grab_set()
+        return dlg
 
-        ttk.Label(frame, text="Hero galeri tetamu", style="TLabel",
-                  font=("Segoe UI", 14, "bold")).pack(anchor="w", pady=(0, 10))
-        for text, value in (("Hero sedia ada", "default"), ("AS Film Studio", "as-film")):
-            ttk.Radiobutton(frame, text=text, variable=option, value=value).pack(anchor="w", pady=5)
-        ttk.Button(frame, text="Teruskan", command=confirm).pack(anchor="e", pady=(12, 0))
-        dialog.bind("<Escape>", lambda _: dialog.destroy())
-        dialog.grab_set()
-        self.root.wait_window(dialog)
-        return result
+    def confirm(self,title,detail,action):
+        dlg=self.sheet(title,detail)
+        row=tk.Frame(dlg,bg=self.panel);row.pack(anchor="e")
+        self.button(row,"Cancel",dlg.destroy).pack(side="left",padx=5)
+        def accept():
+            dlg.destroy();action()
+        self.button(row,title,accept,True).pack(side="left")
+
+    def remove_event(self,folder):
+        def remove():
+            if folder in self.servers:close_gallery(self.servers.pop(folder))
+            self.events.pop(folder,None);self.selected_folder=None
+            self.save();self.paint();self.status.set("Event removed. Photos are still in the original folder.")
+        self.confirm("Delete event",f'Remove “{self.events[folder]["name"]}” from this laptop’s event list? Its gallery will go offline. Its photos and database will stay in the original folder.',remove)
+
+    def folder_sheet(self,parent,start,chosen):
+        dlg=self.sheet("Choose folder","Open a folder or enter a path, then select Use this folder.")
+        dlg.transient(parent)
+        location=tk.StringVar(dlg)
+        entry=tk.Entry(dlg,textvariable=location,bg=self.panel,fg=self.ink,insertbackground=self.ink,width=58)
+        entry.pack(fill="x",ipady=6)
+        folders=tk.Listbox(dlg,height=12,relief="flat",bg=self.panel,fg=self.ink,selectbackground="#6450a3",highlightthickness=1)
+        folders.pack(fill="both",expand=True,pady=8)
+        note=tk.StringVar(dlg)
+        tk.Label(dlg,textvariable=note,bg=self.panel,fg=self.ink).pack(anchor="w")
+        def show(target):
+            try:
+                target=target.expanduser().resolve()
+                names=sorted((f.name for f in target.iterdir() if f.is_dir()),key=str.casefold)
+            except (ValueError,OSError) as exc:
+                note.set(str(exc));return
+            location.set(str(target));folders.delete(0,"end")
+            for name in names:folders.insert("end",name)
+            note.set("")
+        def enter(_=None):
+            if folders.curselection():show(Path(location.get())/folders.get(folders.curselection()[0]))
+        def close():
+            dlg.destroy();parent.grab_set()
+        def use():
+            folder=Path(location.get()).expanduser()
+            if not folder.is_dir():note.set("Choose an existing folder.");return
+            chosen(str(folder.resolve()));close()
+        folders.bind("<Double-1>",enter);folders.bind("<Return>",enter)
+        entry.bind("<Return>",lambda _:show(Path(location.get())))
+        dlg.protocol("WM_DELETE_WINDOW",close);dlg.bind("<Escape>",lambda _:close())
+        row=tk.Frame(dlg,bg=self.panel);row.pack(fill="x")
+        self.button(row,"↑ Parent",lambda:show(Path(location.get()).parent)).pack(side="left")
+        self.button(row,"Use this folder",use,True).pack(side="right")
+        self.button(row,"Cancel",close).pack(side="right",padx=5)
+        show(start if start.is_dir() else Path.home())
 
     def add(self, create):
-        name = simpledialog.askstring("Event baharu" if create else "Daftar event",
-                                      "Nama event", parent=self.root)
-        if not name or not name.strip():
-            return
-        name = name.strip()[:70]
-        chosen = filedialog.askdirectory(parent=self.root, title="Pilih lokasi induk" if create else "Pilih folder galeri lama")
-        if not chosen:
-            return
-        folder = Path(chosen).resolve()
-        hero = None
+        title="New event" if create else "Register event folder"
+        dlg=self.sheet(title,"Choose where this event’s photos and review queue will be stored." if create else "Choose an existing event folder to reopen its gallery.")
+        def field(label):
+            tk.Label(dlg,text=label,bg=self.panel,fg=self.ink).pack(anchor="w",pady=(8,3))
+            value=tk.StringVar(dlg)
+            entry=tk.Entry(dlg,textvariable=value,width=52,bg=self.panel,fg=self.ink,insertbackground=self.ink,relief="solid",bd=1,font=("Segoe UI",11))
+            entry.pack(fill="x",ipady=5)
+            return value,entry
+        name,name_entry=field("Event name")
+        path,_=field("Parent folder" if create else "Existing gallery folder")
+        def browse():
+            start = Path(path.get()).expanduser() if path.get() else Path.home()
+            self.folder_sheet(dlg,start,path.set)
+        self.button(dlg,"Browse folders…",browse).pack(anchor="e")
+        layout=tk.StringVar(dlg,"default")
         if create:
-            hero = self.choose_hero()
-            if hero is None:
-                return
+            tk.Label(dlg,text="Guest cover",bg=self.panel,fg=self.ink).pack(anchor="w")
+            for label,value in (("Convocation","default"),("AS Film Studio","as-film")):
+                tk.Radiobutton(dlg,text=label,value=value,variable=layout,bg=self.panel,fg=self.ink,selectcolor=self.panel,activebackground=self.panel,activeforeground=self.ink).pack(anchor="w")
+        error=tk.StringVar(dlg)
+        tk.Label(dlg,textvariable=error,bg=self.panel,fg=self.ink).pack(anchor="w")
+        def submit():
+            if not name.get().strip() or not path.get() or not Path(path.get()).is_dir():
+                error.set("Enter an event name and choose an existing folder.");return
+            values=name.get().strip()[:70],Path(path.get()).resolve(),layout.get() if create else None
+            if self.register_event(create,*values):dlg.destroy()
+            else:error.set(self.status.get())
+        row=tk.Frame(dlg,bg=self.panel);row.pack(anchor="e")
+        self.button(row,"Cancel",dlg.destroy).pack(side="left",padx=6)
+        self.button(row,"Create event" if create else "Register",submit,True).pack(side="left");name_entry.focus_set()
+
+    def register_event(self,create,name,folder,hero):
+        if create:
             import re
             folder /= re.sub(r'[^\w -]', '', name).strip() or "Event"
             try:
                 folder.mkdir()
             except OSError as error:
-                self.status.set(f"Gagal cipta folder: {error}")
+                self.status.set(f"Could not create folder: {error}")
                 return
         key = str(folder)
         if key not in self.events:
             self.events[key] = {"name":name,"port":0,"hero":hero}
             self.save()
         self.paint()
-        self.table.selection_set(key)
-        self.status.set(f"{self.events[key]['name']} tersedia. Tekan Buka panel event.")
+        self.selected_folder = key
+        self.status.set(f"{self.events[key]['name']} is ready. Select Open event desk.")
+
+        return True
 
     def open_selected(self):
-        selected = self.table.selection()
+        selected = [self.selected_folder] if self.selected_folder else []
         if not selected:
-            self.status.set("Pilih satu event dahulu.")
+            self.status.set("Select an event first.")
             return
         folder = selected[0]
         event = self.events[folder]
         try:
             if folder not in self.servers:
                 if not Path(folder).is_dir():
-                    raise ValueError("Folder event tidak dijumpai.")
+                    raise ValueError("Event folder could not be found.")
                 self.address = self.address if self.servers else detect_ip()
                 try:
                     server = start_gallery(folder,self.address,event["port"],event["name"],event.get("hero"))
@@ -256,6 +364,13 @@ class EventDesk:
                 except Exception:
                     close_gallery(server)
                     raise
+                from guest_features import preferences
+                event["group"]=preferences(server.photos).get("group","")
+                def set_group(group):
+                    event["group"]=group
+                    self.save()
+                server.set_group=set_group
+                server.search_events = lambda: self.linked_events(folder)
                 server.operator_events = self.active_events
                 server.read_theme = self.read_theme
                 server.write_theme = self.write_theme
@@ -271,17 +386,44 @@ class EventDesk:
                 webbrowser.open(server.origin+"/admin.html")
             else:
                 subprocess.Popen([str(edge), "--start-maximized", "--app="+server.origin+"/admin.html"])
+                self.apply_desk_icon(event["name"])
             self.status.set(f"{event['name']} · {server.origin}")
         except Exception as error:
             self.status.set(str(error))
 
+    def apply_desk_icon(self,name):
+        import ctypes
+        from ctypes import wintypes
+        user=ctypes.windll.user32
+        user.SendMessageW.argtypes=(wintypes.HWND,wintypes.UINT,wintypes.WPARAM,wintypes.LPARAM)
+        user.LoadImageW.argtypes=(wintypes.HINSTANCE,wintypes.LPCWSTR,wintypes.UINT,ctypes.c_int,ctypes.c_int,wintypes.UINT)
+        user.LoadImageW.restype=wintypes.HANDLE
+        if not getattr(self,"desk_icon",None):
+            self.desk_icon=user.LoadImageW(None,str(GALLERY/"assets"/"mark.ico"),1,32,32,0x10)
+        if not self.desk_icon:return
+        def find(attempt):
+            found=False
+            @ctypes.WINFUNCTYPE(wintypes.BOOL,wintypes.HWND,wintypes.LPARAM)
+            def examine(hwnd,_):
+                nonlocal found
+                title=ctypes.create_unicode_buffer(512);cls=ctypes.create_unicode_buffer(100)
+                user.GetWindowTextW(hwnd,title,512);user.GetClassNameW(hwnd,cls,100)
+                if cls.value=="Chrome_WidgetWin_1" and title.value.startswith(name+" · QR Photography"):
+                    for size in (0,1):user.SendMessageW(hwnd,0x80,size,self.desk_icon)
+                    found=True
+                return True
+            user.EnumWindows(examine,0)
+            if not found and attempt<10:self.root.after(500,lambda:find(attempt+1))
+        self.root.after(500,lambda:find(0))
+
     def stop_selected(self):
-        selected = self.table.selection()
+        selected = [self.selected_folder] if self.selected_folder else []
         if selected and selected[0] in self.servers:
             folder = selected[0]
-            if messagebox.askyesno("Hentikan event","Galeri dan upload event ini akan offline. Teruskan?",parent=self.root):
+            def stop():
                 close_gallery(self.servers.pop(folder))
                 self.paint()
+            self.confirm("Stop event","Guests and crew will lose access until you reopen this event.",stop)
 
     def run(self):
         self.tick()

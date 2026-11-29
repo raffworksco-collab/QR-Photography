@@ -107,6 +107,9 @@ class PhotoStore:
             db.execute("CREATE INDEX IF NOT EXISTS analysis_queue ON photos(analysis,id)")
             db.execute("CREATE TABLE IF NOT EXISTS event_settings(id INTEGER PRIMARY KEY CHECK(id=1), hero TEXT NOT NULL, auto_publish INTEGER NOT NULL)")
             db.execute("INSERT OR IGNORE INTO event_settings VALUES(1,'default',0)")
+            db.execute("CREATE TABLE IF NOT EXISTS zones(key TEXT PRIMARY KEY,label TEXT UNIQUE COLLATE NOCASE,active INTEGER NOT NULL DEFAULT 1)")
+            db.executemany("INSERT OR IGNORE INTO zones(key,label) VALUES(?,?)",
+                           [("pentas","Stage"),("lobi","Lobby"),("laman","Courtyard"),("dewan","Hall")])
             db.execute("CREATE TABLE IF NOT EXISTS discarded(digest TEXT PRIMARY KEY)")
         self.cleanup()
 
@@ -131,27 +134,46 @@ class PhotoStore:
     def connect(self):
         return sqlite3.connect(self.database, timeout=20)
 
+    def zone_options(self, active=True):
+        with closing(self.connect()) as db:
+            return dict(db.execute("SELECT key,label FROM zones" + (" WHERE active=1" if active else "") + " ORDER BY rowid"))
+
+    def change_zone(self, label=None, remove=None):
+        import uuid
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            if remove is not None:
+                if db.execute("SELECT COUNT(*) FROM zones WHERE active=1").fetchone()[0] <= 1:
+                    raise ValueError("Keep at least one zone for new imports.")
+                db.execute("UPDATE zones SET active=0 WHERE key=?", (remove,))
+            else:
+                if not isinstance(label,str) or not re.fullmatch(r"[\w][\w .&()'-]{0,39}",label.strip()):
+                    raise ValueError("Use a zone name of 1–40 letters, numbers, spaces or punctuation.")
+                db.execute("INSERT INTO zones VALUES(?,?,1) ON CONFLICT(label) DO UPDATE SET active=1",
+                           (uuid.uuid4().hex,label.strip()))
+        return self.zone_options()
+
     def set_hero(self, hero):
         if hero not in ("default","as-film"):
-            raise ValueError("Pilihan hero tidak sah.")
+            raise ValueError("Unknown banner style.")
         with closing(self.connect()) as db, db:
             db.execute("UPDATE event_settings SET hero=? WHERE id=1", (hero,))
 
     def set_auto_publish(self, enabled):
         if type(enabled) is not bool:
-            raise ValueError("Pilihan auto-publish tidak sah.")
+            raise ValueError("Invalid auto-publish setting.")
         with closing(self.connect()) as db, db:
             db.execute("UPDATE event_settings SET auto_publish=? WHERE id=1", (enabled,))
 
     def import_photo(self, variants, session, zone, fallback, prefix="KON", hold=False, photographer="", include_visibility=False):
         prefix = prefix.strip().upper()
         if not re.fullmatch(PREFIX_PATTERN, prefix, re.ASCII):
-            raise ValueError("Kod utama mesti bermula dengan huruf A–Z dan mengandungi maksimum 12 huruf atau angka.")
-        if session not in SESSIONS or zone not in ZONES:
-            raise ValueError("Sesi atau zon tidak sah.")
+            raise ValueError("Use up to 12 letters or numbers starting with A–Z.")
+        if session not in SESSIONS or zone not in self.zone_options(False):
+            raise ValueError("Invalid session or zone.")
         if any(not (image.startswith(b"\xff\xd8\xff") and image.endswith(b"\xff\xd9"))
                for image in variants.values()):
-            raise ValueError("Fail mesti JPG yang lengkap.")
+            raise ValueError("Choose a complete JPG.")
         original = variants["original"]
         digest = sha256(original).hexdigest()
         with closing(self.connect()) as db, db:
@@ -169,7 +191,7 @@ class PhotoStore:
                 try:
                     timestamp = datetime.strptime(fallback, "%Y-%m-%dT%H:%M")
                 except ValueError:
-                    raise ValueError("JPG tiada waktu EXIF. Isi tarikh dan waktu ganti.") from None
+                    raise ValueError("Enter a capture time for this JPG.") from None
 
             folder = self.files / digest
             folder.mkdir(exist_ok=True)
@@ -238,10 +260,11 @@ class PhotoStore:
                     detail = db.execute("SELECT captured,visible,analysis,flags,retouched,photographer FROM photos WHERE id=?",
                                         (photo["number"],)).fetchone()
                     photo.update(zip(("captured","visible","analysis","flags","retouched","photographer"), detail))
-            result = {"total": total, "page": page, "photos": photos}
+            result = {"zones": self.zone_options(False), "total": total, "page": page, "photos": photos}
             hero, auto_publish = db.execute("SELECT hero,auto_publish FROM event_settings WHERE id=1").fetchone()
             result["hero"] = hero
             if operator:
+                result["active_zones"] = self.zone_options()
                 result["auto_publish"] = bool(auto_publish)
                 result["photographers"] = [row[0] for row in db.execute(
                     "SELECT DISTINCT photographer FROM photos WHERE photographer != '' ORDER BY photographer COLLATE NOCASE")]
@@ -259,15 +282,15 @@ class PhotoStore:
     def manage(self, data):
         ids = data.get("ids")
         if not isinstance(ids, list) or not 1 <= len(ids) <= 250 or any(type(i) != int for i in ids):
-            raise ValueError("Pilih 1 hingga 250 gambar.")
+            raise ValueError("Select 1 to 250 photos.")
         action = data.get("action")
         if action not in ("preview", "edit", "delete", "publish", "hold", "original", "retouch"):
-            raise ValueError("Tindakan tidak sah.")
+            raise ValueError("Unknown action.")
         prefix = str(data.get("prefix", "")).strip().upper()
         session, zone, captured = (data.get(k, "") for k in ("session", "zone", "captured"))
         if ((prefix and not re.fullmatch(PREFIX_PATTERN, prefix, re.ASCII)) or
-                (session and session not in SESSIONS) or (zone and zone not in ZONES)):
-            raise ValueError("Semak kod utama, sesi dan zon.")
+                (session and session not in SESSIONS) or (zone and zone not in self.zone_options(False))):
+            raise ValueError("Check the prefix, session and zone.")
         timestamp = datetime.strptime(captured, "%Y-%m-%dT%H:%M") if captured else None
         codes = []
         failures = {}
@@ -277,9 +300,9 @@ class PhotoStore:
                 row = db.execute("SELECT prefix,sequence,digest FROM photos WHERE id=?", (number,)).fetchone()
                 if not row:
                     if action == "publish":
-                        failures[number] = "Gambar sudah tiada dalam galeri."
+                        failures[number] = "Photo no longer in the gallery."
                         continue
-                    raise ValueError("Pilihan berubah. Muat semula senarai.")
+                    raise ValueError("Selection changed. Refresh the list.")
                 old, seq, digest = row
                 if action == "delete":
                     db.execute("DELETE FROM faces WHERE photo=?", (number,))
@@ -290,13 +313,13 @@ class PhotoStore:
                         retouched = db.execute("SELECT retouched FROM photos WHERE id=?", (number,)).fetchone()[0]
                         stem = "retouch-" if retouched else ""
                         if not all((self.files/digest/f"{stem}{variant}.jpg").is_file() for variant in VARIANTS):
-                            failures[number] = "Fail JPG galeri tidak lengkap."
+                            failures[number] = "The gallery JPG is incomplete."
                             continue
                         codes.append(format_code(old, seq))
                     db.execute("UPDATE photos SET visible=? WHERE id=?", (int(action=="publish"), number))
                 elif action in ("retouch", "original"):
                     if action=="retouch" and not all((self.files/digest/f"retouch-{v}.jpg").is_file() for v in VARIANTS):
-                        raise ValueError("Jana dan semak retouch dahulu.")
+                        raise ValueError("Generate and review a retouch first.")
                     db.execute("UPDATE photos SET retouched=? WHERE id=?", (int(action=="retouch"), number))
                 else:
                     if prefix and prefix != old:
@@ -310,7 +333,7 @@ class PhotoStore:
             if action == "preview":
                 db.rollback()
             elif action == "edit" and codes != data.get("codes"):
-                raise ValueError("Kod berubah. Semak pratonton semula.")
+                raise ValueError("Photo codes changed. Review the preview again.")
         if action == "delete":
             self.cleanup()
         return {"codes": codes, "failures": failures} if action == "publish" else {"codes": codes}

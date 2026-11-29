@@ -1,3 +1,4 @@
+import guest_features
 import asyncio
 import hashlib
 import json
@@ -25,13 +26,14 @@ def dispatch(server, command, body):
     status, filename = 200, ""
     if path == "api/photos":
         result = server.photos.search(dict(parse_qsl(command["query"],keep_blank_values=True)))
+        result["banner"]=guest_features.preferences(server.photos)
         result["event_name"] = getattr(server, "event_name", "")
         data = json.dumps(result).encode()
     elif path == "event-qr.svg":
         data = server.event_qr
-    elif path == "api/selfie":
+    elif path in ("api/selfie","api/guest-upload"):
         try:
-            data = json.dumps(server.ai.search(body)).encode()
+            data = json.dumps((guest_features.submit(server,body) if path=="api/guest-upload" else guest_features.search(server,body,public=True,only=command.get("retry","")))).encode()
         except (ValueError,OSError) as exc:
             status,data = 400,json.dumps({"error":str(exc)}).encode()
     elif m := re.fullmatch(r"media/(\d{1,12})/(thumb|preview|original)\.jpg",path):
@@ -60,7 +62,7 @@ async def relay(server, secret, gateway):
                         if msg.type != aiohttp.WSMsgType.TEXT:
                             break
                         cmd = json.loads(msg.data)
-                        body = await ws.receive_bytes() if cmd["path"]=="api/selfie" else b""
+                        body = await ws.receive_bytes() if cmd["path"] in ("api/selfie","api/guest-upload") else b""
                         await ws.send_bytes(await asyncio.to_thread(dispatch,server,cmd,body))
             except (aiohttp.ClientError,OSError,ValueError,TimeoutError):
                 pass

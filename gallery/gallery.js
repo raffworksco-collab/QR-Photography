@@ -3,8 +3,8 @@
 const PAGE_SIZE = 24;
 const SAVED_KEY = location.pathname.startsWith("/e/") ? "qr-photography:"+location.pathname.split("/")[2] : "qr-photography:lan-pilot";
 const numberFormat = new Intl.NumberFormat("en-MY");
-const zones = { pentas: "Pentas", lobi: "Lobi", laman: "Laman", dewan: "Dewan" };
-const sessions = { pagi: "Sesi pagi", petang: "Sesi petang" };
+const zones = { pentas: "Stage", lobi: "Lobby", laman: "Courtyard", dewan: "Hall" };
+const sessions = { pagi: "Morning session", petang: "Afternoon session" };
 let matchedIds = null;
 let pagePhotos = new Map();
 let renderVersion = 0;
@@ -45,7 +45,7 @@ const elements = {
   previewDetails: get("preview-details"),
   download: get("download-link"),
   qr: get("qr-dialog"),
-  qrLink: get("qr-event-link"),
+
   qrStatus: get("qr-status")
 };
 
@@ -63,7 +63,7 @@ const state = { query: "", savedOnly: false, saved: loadSaved(), page: 1 };
 function renderTimeOptions() {
   const selected = elements.time.value;
   const available = Array.from({ length: 24 }, (_, hour) => hour);
-  elements.time.replaceChildren(new Option("Semua", ""));
+  elements.time.replaceChildren(new Option("All", ""));
   for (const hour of available) {
     const from = formatTime(hour * 60);
     const until = formatTime(hour * 60 + 59);
@@ -72,21 +72,30 @@ function renderTimeOptions() {
   if (available.includes(Number(selected))) elements.time.value = selected;
 }
 
+elements.grid.addEventListener('load', event=>{
+  if(event.target.matches('.photo-media img')) event.target.parentElement.dataset.ready='yes';
+},true);
+elements.grid.addEventListener('error', event=>{
+  if(event.target.matches('.photo-media img')) {
+    event.target.parentElement.dataset.ready='yes';
+    event.target.alt='Preview unavailable';
+  }
+},true);
 function layoutCard(photo) {
   const code = photo.code;
   const saved = state.saved.has(photo.number);
   return `
     <article class="photo-card">
-      <button class="photo-open" type="button" data-preview="${photo.number}" aria-label="Pratonton ${code}">
+      <button class="photo-open" type="button" data-preview="${photo.number}" aria-label="Preview ${code}">
         <span class="photo-media">
           <img src="./media/${photo.number}/thumb.jpg" alt="" width="320" height="240" loading="lazy" decoding="async">
         </span>
-        <span class="zone-tag">${zones[photo.zone]}</span>
+        <span class="zone-tag">${(zones[photo.zone] || "").replaceAll("&","&amp;").replaceAll("<","&lt;")}</span>
         <span class="card-info">
           <span class="photo-code">${code}</span><span class="photo-time">${formatTime(photo.minutes)}</span>
         </span>
       </button>
-      <button class="icon-button favorite" type="button" data-save="${photo.number}" aria-label="Simpan ${code}" aria-pressed="${saved}">
+      <button class="icon-button favorite" type="button" data-save="${photo.number}" aria-label="Save ${code}" aria-pressed="${saved}">
         <svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg>
       </button>
     </article>`;
@@ -95,6 +104,12 @@ function layoutCard(photo) {
 async function render() {
   const version = ++renderVersion;
   renderPending = true;
+  elements.grid.setAttribute('aria-busy','true');
+  const slow = setTimeout(()=>{
+    if(version!==renderVersion || elements.grid.querySelector('.photo-card')) return;
+    elements.summary.textContent='Loading photos…';
+    elements.grid.innerHTML='<div aria-hidden="true" class="ghost"></div>'.repeat(4);
+  },220);
   const params = new URLSearchParams({
     q: state.query,
     session: elements.session.value,
@@ -111,14 +126,17 @@ async function render() {
   let result;
   try {
     const response = await fetch(`./api/photos?${params}`, { cache: "no-store" });
-    if (!response.ok) throw new Error("Galeri tidak tersedia");
+    if (!response.ok) throw new Error("Gallery unavailable");
     result = await response.json();
   } catch {
     if (version === renderVersion) {
-      elements.summary.textContent = "Galeri tak dapat dimuatkan. Semak sambungan Wi-Fi dan cuba Muat semula.";
+      elements.summary.textContent = "Couldn’t load the gallery. Check your connection and tap Refresh.";
       renderPending = false;
     }
     return;
+  } finally {
+    clearTimeout(slow);
+    if(version===renderVersion){elements.grid.setAttribute("aria-busy","false");elements.grid.querySelectorAll(".ghost").forEach(node=>node.remove())}
   }
   if (version !== renderVersion) return;
   renderPending = false;
@@ -130,10 +148,22 @@ async function render() {
       brand.hidden = false;
       const logo = brand.querySelector("img");
       logo.src = logo.dataset.src;
-      hero.querySelector("#event-title").textContent = result.event_name || "Galeri Perkahwinan";
-      hero.querySelector(".hero-kicker").textContent = "Galeri perkahwinan";
+      hero.querySelector("#event-title").textContent = result.event_name || "Wedding gallery";
+      hero.querySelector(".hero-kicker").textContent = "Wedding gallery";
       hero.querySelector(".event-meta").hidden = true;
     }
+  }
+  const banner = result.banner || {};
+  get("event-title").textContent = banner.heading || result.event_name || "Event gallery";
+  document.querySelector(".hero-kicker").textContent = banner.eyebrow || "Live event collection";
+  document.querySelector(".event-meta").hidden = false;
+  document.querySelector(".event-meta").firstElementChild.hidden = true;
+  document.querySelector(".event-meta").lastElementChild.textContent = banner.caption || "Official photos";
+  if(result.zones){
+    Object.assign(zones,result.zones);
+    const select=elements.zone, previous=select.value;
+    select.replaceChildren(new Option("All zones",""),...Object.entries(result.zones).map(([key,label])=>new Option(label,key)));
+    select.value=previous;
   }
   const { photos: page, total } = result;
   state.page = result.page;
@@ -148,8 +178,8 @@ async function render() {
     elements.grid.dataset.cards = cards;
   }
   elements.summary.textContent = total > page.length
-    ? `${numberFormat.format(total)} foto · Menunjukkan ${numberFormat.format(offset + 1)}–${numberFormat.format(offset + page.length)}`
-    : `${numberFormat.format(total)} foto`;
+    ? `${numberFormat.format(total)} photos · Showing ${numberFormat.format(offset + 1)}–${numberFormat.format(offset + page.length)}`
+    : `${numberFormat.format(total)} photos`;
 
   elements.all.setAttribute("aria-pressed", String(!state.savedOnly));
   elements.saved.setAttribute("aria-pressed", String(state.savedOnly));
@@ -165,12 +195,12 @@ async function render() {
   if (total === 0) {
     const noSaved = state.savedOnly && state.saved.size === 0 && !filtering;
     const emptyGallery = !state.savedOnly && !filtering;
-    elements.emptyTitle.textContent = noSaved ? "Belum ada foto disimpan"
-      : emptyGallery ? "Belum ada foto dalam galeri" : "Tiada foto dijumpai";
+    elements.emptyTitle.textContent = noSaved ? "No saved photos yet"
+      : emptyGallery ? "No photos yet" : "No photos found";
     elements.emptyMessage.textContent = noSaved
-      ? "Tekan ikon hati pada foto yang anda mahu simpan."
-      : emptyGallery ? "Foto akan muncul selepas operator selesai upload."
-      : "Semak kod foto atau pilih sesi, zon dan waktu lain.";
+      ? "Tap the heart on a photo to save it."
+      : emptyGallery ? "Photos will appear here when they are published."
+      : "Check the photo code or try different filters.";
     get("empty-action").hidden = emptyGallery;
   }
 }
@@ -306,29 +336,40 @@ for (const dialog of [elements.preview, elements.qr]) {
   });
 }
 
-get("open-qr").addEventListener("click", () => {
-  elements.qrStatus.hidden = true;
+let shareImage, imageURL;
+get("open-qr").addEventListener("click", async () => {
+  const share=get("share-qr"), save=get("save-shared-qr"), image=elements.qr.querySelector(".qr-image");
+  elements.qrStatus.hidden=true;save.hidden=true;shareImage=null;share.disabled=true;
+  if(imageURL){URL.revokeObjectURL(imageURL);imageURL=null;}
+  if (!location.pathname.startsWith("/e/")) image.src="./lan-qr.svg";
   elements.qr.showModal();
-});
-
-get("copy-qr").addEventListener("click", async () => {
-  const url = elements.qrLink.href;
   try {
-    await navigator.clipboard.writeText(url);
-    elements.qrStatus.textContent = "Pautan QR disalin.";
-  } catch {
-    elements.qrStatus.textContent = url;
-  }
-  elements.qrStatus.hidden = false;
+    await image.decode();
+    const canvas=document.createElement("canvas");canvas.width=canvas.height=1024;
+    const ctx=canvas.getContext("2d");ctx.fillStyle="white";ctx.fillRect(0,0,1024,1024);ctx.drawImage(image,0,0,1024,1024);
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+    if(blob){shareImage=new File([blob],"Guest-gallery-QR.png",{type:"image/png"});imageURL=URL.createObjectURL(blob);save.href=imageURL;}
+  } finally {share.disabled=false;}
 });
-
+get("share-qr").onclick=async()=>{
+  const url=new URL("./?via=qr",location.href).href;
+  try{
+    if(shareImage && navigator.canShare?.({files:[shareImage]})){await navigator.share({files:[shareImage],title:"Guest gallery"});return;}
+    if(navigator.share){await navigator.share({url,title:"Guest gallery"});return;}
+    window.open("https://wa.me/?text="+encodeURIComponent("Join the event gallery: "+url),"_blank","noopener");
+    get("save-shared-qr").hidden=!imageURL;
+    elements.qrStatus.textContent="Share the gallery link on WhatsApp, or save the QR image to attach it.";
+    elements.qrStatus.hidden=false;
+  }catch(e){if(e.name!=="AbortError"){get("save-shared-qr").hidden=!imageURL;elements.qrStatus.textContent="Sharing unavailable. Save the QR image to send it.";elements.qrStatus.hidden=false;}}
+};
 renderTimeOptions();
 render();
 
-get("filter-toggle").addEventListener("click", (event) => {
-  const button = event.currentTarget;
-  button.setAttribute("aria-expanded", String(button.getAttribute("aria-expanded") === "false"));
-});
+get("filter-toggle").onclick = event => {
+  const form = get("find-form");
+  form.hidden = !form.hidden;
+  event.currentTarget.setAttribute("aria-expanded", String(!form.hidden));
+};
 
 let selfieBlob, selfieUrl, cameraRequest = 0;
 const video = get("camera-view");
@@ -345,7 +386,7 @@ function clearSelfie() {
   get("self-preview").removeAttribute("src");
   get("self-preview").hidden = get("match").hidden = get("cancel-selfie").hidden = true;
   get("selfie").value = "";
-  get("camera").textContent = "Ambil selfie untuk cari foto";
+  get("camera").textContent = "Find photos with a selfie";
 }
 function previewSelfie(blob) {
   stopCamera();
@@ -353,7 +394,7 @@ function previewSelfie(blob) {
   selfieUrl = URL.createObjectURL(blob);
   get("self-preview").src = selfieUrl;
   get("self-preview").hidden = get("match").hidden = get("cancel-selfie").hidden = false;
-  get("camera").textContent = "Ambil semula";
+  get("camera").textContent = "Retake selfie";
 }
 get("camera").onclick = async () => {
   clearSelfie();
@@ -368,7 +409,7 @@ get("camera").onclick = async () => {
   } catch {
     if (request !== cameraRequest) return;
     stopCamera();
-    get("match-status").textContent = "Kamera browser tak tersedia. Tekan untuk buka kamera telefon.";
+    get("match-status").textContent = "Camera unavailable. Tap to use your phone camera.";
     get("camera").hidden = true;
     get("selfie").hidden = false;
   }
@@ -393,9 +434,9 @@ window.addEventListener("pagehide", clearSelfie);
 document.addEventListener("visibilitychange", () => {if (document.hidden && video.srcObject) clearSelfie();});
 get("match").onclick = async () => {
   const file = selfieBlob, status = get("match-status");
-  if (!file) {status.textContent = "Pilih selfie dahulu."; return;}
+  if (!file) {status.textContent = "Choose a selfie first."; return;}
   get("match").disabled = true;
-  status.textContent = "Sedang mencari wajah…";
+  get("event-matches").replaceChildren(); status.textContent = "Searching linked events…";
   const url = URL.createObjectURL(file);
   try {
     const image = new Image(); image.src = url; await image.decode();
@@ -405,14 +446,29 @@ get("match").onclick = async () => {
     canvas.height = Math.max(1,Math.round(image.height*ratio));
     canvas.getContext("2d").drawImage(image,0,0,canvas.width,canvas.height);
     const blob = await new Promise(resolve => canvas.toBlob(resolve,"image/jpeg",.88));
-    const response = await fetch("./api/selfie",{method:"POST",headers:{"Content-Type":"image/jpeg"},body:blob});
+    const response = await fetch("./api/selfie",{method:"POST",headers:{"Content-Type":"image/jpeg"},body:blob,signal:AbortSignal.timeout(90000)});
     const result = await response.json();
+    if (file !== selfieBlob) return;
     if (!response.ok) throw Error(result.error);
-    resetSearch(); state.savedOnly = false; matchedIds = result.ids;
-    status.textContent = result.ids.length + " kemungkinan padanan" + (result.pending ? " · "+result.pending+" foto masih menunggu indeks." : ".");
+    const list = get("event-matches");
+    list.replaceChildren();
+    for (const match of result.matches) {
+      const link = document.createElement("a"), image = new Image(), label = document.createElement("span");
+      link.href = match.download; image.src = match.url; image.loading = "lazy";
+      label.textContent = match.event + " · Photo " + match.number;
+      link.append(image,label); list.append(link);
+    }
+    status.textContent = result.matches.length + " possible matches across " + (result.total-result.offline.length) + " of " + result.total + " events." +
+      (result.offline.length ? " Offline: "+result.offline.join(", ")+". Tap Find my photos to retry." : "") +
+      (result.pending ? " Still indexing "+result.pending+" photos. Try again shortly." : "");
     get("clear-match").hidden = false;
-    await render(); if (matchedIds.length) showResults();
-  } catch(error) {status.textContent = error.message || "Selfie gagal diproses.";}
-  finally {clearSelfie();URL.revokeObjectURL(url);get("match").disabled = false;}
+  } catch(error) {
+    status.textContent = error.name === "TimeoutError" ? "Search timed out. Tap Find my photos to retry." :
+      error instanceof TypeError || error instanceof SyntaxError ? "The event host is unreachable. Check your connection and retry." :
+      error.message || "Could not process this selfie.";
+  }
+  finally {URL.revokeObjectURL(url);get("match").disabled = false;}
 };
-get("clear-match").onclick = () => {resetSearch();render();};
+get("clear-match").onclick = () => {get("event-matches").replaceChildren();clearSelfie();resetSearch();render();};
+
+

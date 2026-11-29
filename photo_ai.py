@@ -14,7 +14,7 @@ class PhotoAI:
         self.cv, self.np, self.store = cv2, np, store
         cv2.setNumThreads(1)
         self.mesh = mp.solutions.face_mesh.FaceMesh(static_image_mode=True, max_num_faces=32)
-        self.encoder = cv2.FaceRecognizerSF.create(str(model), "")
+        self.encoder = cv2.FaceRecognizerSF.create("onnx", np.fromfile(model, dtype=np.uint8), np.empty(0, dtype=np.uint8))
         self.lock = Lock()
         self.stopped = Event()
 
@@ -22,7 +22,7 @@ class PhotoAI:
         from PIL import Image, ImageOps
         with Image.open(source) as img:
             if img.width * img.height > 60_000_000:
-                raise ValueError("Had gambar ialah 60 megapiksel.")
+                raise ValueError("Image exceeds 60 megapixels.")
             return self.np.array(ImageOps.exif_transpose(img).convert("RGB"))
 
     def analyze(self, rgb):
@@ -83,24 +83,30 @@ class PhotoAI:
                 self.stopped.wait(2)
         Thread(target=worker, daemon=True).start()
 
-    def search(self, data):
+    def selfie_vector(self, data):
         vecs, _, _ = self.analyze(self.read(BytesIO(data)))
         if len(vecs) != 1:
-            raise ValueError("Pilih selfie jelas yang menunjukkan satu wajah sahaja.")
+            raise ValueError("More than one face detected. Retake the selfie with only you in the frame." if vecs else "No face detected. Choose a clear, front-facing selfie.")
+        return vecs[0]
+
+    def search(self, data):
+        return self.matches(self.selfie_vector(data))
+
+    def matches(self, vector):
         scores = {}
         with closing(self.store.connect()) as db:
             for number, blob in db.execute("SELECT photo,vector FROM faces JOIN photos ON photos.id=photo WHERE visible=1"):
-                score = float(self.np.frombuffer(blob, dtype="float32") @ vecs[0])
+                score = float(self.np.frombuffer(blob, dtype="float32") @ vector)
                 if score >= .45:
                     scores[number] = max(score,scores.get(number,0))
             pending = db.execute("SELECT count(*) FROM photos WHERE visible=1 AND analysis='pending'").fetchone()[0]
-        return {"ids": sorted(scores,key=scores.get,reverse=True)[:100], "pending": pending}
+        return {"ids": sorted(scores,key=scores.get,reverse=True), "pending": pending}
 
     def retouch(self, number):
         from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageStat
         item = self.store.photo_media(number, "original", True, "original")
         if not item:
-            raise ValueError("Gambar sudah dipadam.")
+            raise ValueError("Photo has been deleted.")
         folder = item[0].parent
         if all((folder/f"retouch-{v}.jpg").exists() for v in ("original","preview","thumb")):
             return
@@ -127,6 +133,6 @@ class PhotoAI:
             with closing(self.store.connect()) as db, db:
                 db.execute("BEGIN IMMEDIATE")
                 if not db.execute("SELECT 1 FROM photos WHERE id=? AND digest=?", (number,folder.name)).fetchone():
-                    raise ValueError("Gambar sudah dipadam.")
+                    raise ValueError("Photo has been deleted.")
                 for file in Path(temp).iterdir():
                     file.replace(folder/file.name)

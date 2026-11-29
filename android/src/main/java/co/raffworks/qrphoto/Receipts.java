@@ -11,9 +11,13 @@ final class Receipts extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE receipts(event TEXT, item TEXT, name TEXT, state TEXT, PRIMARY KEY(event,item))");
     }
     @Override public void onUpgrade(SQLiteDatabase db,int from,int to) {}
+    void movePending(String event,String item){
+        ContentValues values=new ContentValues();values.put("event",event);
+        getWritableDatabase().update("receipts",values,"event=? AND item=?",new String[]{"unpaired",item});
+    }
     void add(String event,String item,String name) {
         ContentValues values = new ContentValues();
-        values.put("event",event); values.put("item",item); values.put("name",name); values.put("state","Menyediakan JPG");
+        values.put("event",event); values.put("item",item); values.put("name",name); values.put("state","Preparing JPG");
         getWritableDatabase().insertOrThrow("receipts",null,values);
     }
     void state(String event,String item,String state) {
@@ -31,7 +35,7 @@ final class Receipts extends SQLiteOpenHelper {
         return rows.toString();
     }
     int failures(String event) {
-        try(Cursor cursor=getReadableDatabase().rawQuery("SELECT count(*) FROM receipts WHERE event=? AND state LIKE 'Gagal%'",new String[]{event})) {
+        try(Cursor cursor=getReadableDatabase().rawQuery("SELECT count(*) FROM receipts WHERE event=? AND (state LIKE 'Failed%' OR state LIKE 'Gagal%')",new String[]{event})) {
             cursor.moveToFirst();
             return cursor.getInt(0);
         }

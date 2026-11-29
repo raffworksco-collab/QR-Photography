@@ -1,149 +1,110 @@
-<!doctype html>
-<html lang="ms">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" href="./assets/mark.svg" type="image/svg+xml">
-  <title>Admin Upload | QR Photography</title>
-  <link rel="stylesheet" href="./styles.css">
-  <script src="./admin.js" defer></script>
-</head>
-<body class="operator-app">
-  <header class="site-header">
-    <div class="shell header-inner">
-      <a class="brand" href="./"><img src="./assets/mark.svg" width="36" height="36" alt="">QR Photography</a>
-      <button class="button button-outline" id="theme-toggle" aria-pressed="false">Tema Gelap</button>
-    </div>
-  </header>
-  <dialog id="operator-qr" aria-labelledby="qr-heading">
-    <h2 id="qr-heading">QR Galeri Tetamu</h2>
-    <p id="qr-event-name">Event ini</p>
-    <img id="qr-display" src="./event-qr.svg" width="320" height="320" style="display:block;max-width:100%;height:auto" alt="Kod QR galeri">
-    <p id="qr-event-status"></p>
-    <p id="qr-lan-fallback" hidden>Pautan Wi-Fi event <a id="qr-lan-link" target="_blank" rel="noopener"></a></p>
-    <form method="dialog"><a class="button button-outline" id="download-qr" href="./operator-qr.png" download="QR-Event.png">Muat turun QR PNG</a>
-      <button class="button button-dark">Tutup</button></form>
-  </dialog>
-  <main class="shell find-section">
-    <aside class="operator-sidebar" aria-label="Event aktif"><h2>Event aktif</h2><div id="active-events"></div></aside>
-    <div class="operator-workspace">
-    <div class="operator-heading"><p>Panel operator</p><h1 id="event-name">Galeri event</h1></div>
-    <section class="publish-settings" aria-labelledby="connection-title">
-      <h2 id="connection-title">Sambungan event</h2>
-      <p id="connection-status" role="status">Menyemak sambungan…</p>
-      <p id="connection-help"></p>
-      <a id="guest-preview" href="./" target="_blank" rel="noopener">Buka galeri Wi-Fi</a>
-      <a id="public-preview" target="_blank" rel="noopener" hidden>Buka galeri internet</a>
-      <button class="button button-outline" id="check-connection" type="button">Semak semula</button>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Operator desk | QR Photography</title><link rel="icon" sizes="any" href="./assets/mark.ico?v=11"><link rel="icon" type="image/svg+xml" href="./assets/mark.svg?v=11"><meta name="theme-color" content="#102627"><link rel="stylesheet" href="./edition.css"><link rel="stylesheet" href="./desk.css"><script defer src="./admin.js"></script></head><body class="desk">
+<aside class="rail"><a class="word" href="./"><img width="36" src="./assets/mark.svg" alt="">QR Photography</a><small>OPERATOR DESK</small>
+<nav aria-label="Operator tools"><button id="tab-overview">◫　 Overview</button><button id="tab-upload">↑　 Import photos</button><button id="tab-review">▦　 Review &amp; publish</button><button id="tab-connection">◎　 Connection</button></nav>
+<details><summary>Active events</summary><div id="active-events"></div></details><footer><button id="settings">Settings</button><button role="switch" aria-checked="false" id="theme-toggle" class="tone-switch">☾　Dark mode</button></footer></aside>
+<main class="work"><header><span>Photography workspace</span><span id="desk-status" class="signal">Connecting…</span></header><section class="mast"><div><small>EVENT / STUDIO</small><h1 id="event-name">Event gallery</h1></div><a href="./" target="_blank" rel="noopener">Guest gallery ↗</a></section>
+<section id="overview"><div class="board"><div class="covercard"><small>EVENT COLLECTION</small><h2 id="collection-count">Studio photos</h2><button data-open="tab-upload">Import photos ＋</button></div><div class="box stack"><h2>Event access</h2><button class="launch" id="show-event-qr"><b>Guest pass ↗</b><span>QR code for viewing photos</span></button><button class="launch" id="pair-phone"><b>Connect photographer ↗</b><span>QR code for sending photos</span></button></div></div><section class="film"><div class="spread"><h2>Recent photos</h2><button data-open="tab-review">Open review →</button></div><div id="recent"></div></section></section>
+<section id="connection" class="box" hidden>    <section class="publish-settings" aria-labelledby="connection-title">
+      <h2 id="connection-title">Event connection</h2>
+      <p id="connection-status" role="status">Checking connection…</p>
+      <p>Check which guest link is reachable and whether this laptop is ready for selfie search.</p><p id="connection-help"></p>
+      <a id="guest-preview" href="./" target="_blank" rel="noopener">Open Wi-Fi gallery</a>
+      <a id="public-preview" target="_blank" rel="noopener" hidden>Open internet gallery</a>
+      <button class="button button-outline" id="check-connection" type="button">Refresh</button>
     </section>
     <details class="publish-settings">
-      <summary>Panduan mula</summary>
-      <ol>
-        <li>Dalam app Windows, pilih atau cipta event. Jika guna Start-Local.bat, buka app dengan folder data event itu.</li>
-        <li>Sambungkan telefon jurugambar ke Wi-Fi laptop. Dalam app QR Photographer, imbas QR Sambungan Jurugambar pada panel ini.</li>
-        <li>Upload satu JPG atau satu folder. Jika auto-publish dimatikan, pilih gambar dalam Retouch &amp; Publish dan tekan Terbitkan pilihan.</li>
-        <li>Buka QR Galeri Tetamu. Imbas dari telefon, cari kod gambar dan cuba muat turun.</li>
-      </ol>
+      <summary>Quick start</summary>
+      <ol><li>Open an event on the Windows host.</li><li>Connect phones to the same Wi-Fi and share the guest or crew pass.</li><li>Review submissions and publish selected photos.</li></ol>
       <p id="setup-ai-status"></p>
     </details>
-    <div class="event-qr-actions">
-      <button type="button" id="pair-phone" class="button button-dark">QR Sambungan Jurugambar</button>
-      <button type="button" id="show-event-qr" class="button button-outline">QR Galeri Tetamu</button>
-    </div>
-    <nav aria-label="Bahagian operator"><button id="tab-upload" class="button button-dark" aria-pressed="true">Upload</button> <button id="tab-review" class="button button-outline" aria-pressed="false">Retouch &amp; Publish</button></nav>
-    <div id="upload-panel">
-
-    <p>Upload satu JPG atau pilih folder induk untuk import banyak gambar sekali gus.</p>
-    </div>
-    <dialog id="phone-dialog">
-      <h2>QR Sambungan Jurugambar</h2><p id="phone-status"></p>
-      <img id="phone-qr" width="320" style="max-width:100%" alt="QR Sambungan Jurugambar">
-      <form method="dialog"><button class="button">Tutup</button></form>
-    </dialog>
-    <div id="upload-content">
+</section><section id="upload-panel" class="box" hidden><h2>Import to collection</h2>    <div id="upload-content">
     <form class="find-panel admin-form" id="batch">
-      <div class="admin-fields">
-        <fieldset class="admin-mode">
-          <legend>Kaedah upload</legend>
-          <label><input type="radio" name="mode" value="single" checked> Satu JPG</label>
-          <label><input type="radio" name="mode" value="bulk"> Bulk dari folder</label>
+      <section class="drop import-source" aria-label="Choose event photos">
+        <h2>Choose event photos</h2>
+        <fieldset class="admin-mode"><legend>Import method</legend>
+          <label><input type="radio" name="mode" value="single" checked> JPG files</label>
+          <label><input type="radio" name="mode" value="bulk"> Import folder</label>
         </fieldset>
-        <div id="single-picker">
-          <label for="files">Fail JPG</label>
-          <input id="files" type="file" accept=".jpg,.jpeg,image/jpeg" required>
-        </div>
-        <div id="bulk-picker" hidden>
-          <label for="folder">Folder induk</label>
-          <input id="folder" type="file" webkitdirectory multiple disabled aria-describedby="bulk-hint">
-          <p id="bulk-hint" class="picker-hint">Semua JPG dan JPEG dalam folder dan subfolder akan diambil.</p>
-        </div>
-        <p id="selection-status" class="picker-hint" role="status" hidden></p>
-        <label for="fallback">Waktu ganti jika JPG tiada EXIF</label>
+        <div id="single-picker"><label class="picker" for="files">Select JPGs<input id="files" type="file" multiple accept=".jpg,.jpeg,image/jpeg" required></label></div>
+        <div id="bulk-picker" hidden><label class="picker" for="folder">Select folder<input id="folder" type="file" webkitdirectory multiple disabled aria-describedby="bulk-hint"></label><p id="bulk-hint">Includes JPGs in subfolders.</p></div>
+        <p id="selection-status" role="status" hidden></p>
+      </section><div class="admin-fields">
+        <label for="fallback">Capture time for photos without EXIF</label>
         <input id="fallback" name="fallback" type="datetime-local">
       </div>
       <div class="admin-fields">
-        <label for="prefix">Kod utama</label>
+        <label for="prefix">Photo prefix</label>
         <input id="prefix" name="prefix" type="text" value="KON" maxlength="12"
           pattern="[A-Za-z][A-Za-z0-9]{0,11}" autocapitalize="characters"
           spellcheck="false" required aria-describedby="prefix-hint">
-        <p id="prefix-hint" class="picker-hint">Contoh UTHM menghasilkan UTHM-00001, UTHM-00002 dan seterusnya.</p>
+        <p id="prefix-hint" class="picker-hint">For example, UTHM produces UTHM-00001 and UTHM-00002.</p>
         <div class="filters admin-filters">
           <div class="filter-control">
-            <label for="session">Sesi</label>
+            <label for="session">Session</label>
             <div class="select-wrap"><select id="session" name="session">
-              <option value="pagi">Pagi</option><option value="petang">Petang</option>
+              <option value="pagi">Morning</option><option value="petang">Afternoon</option>
             </select></div>
           </div>
           <div class="filter-control">
-            <label for="zone">Zon</label>
+            <label for="zone">Zone</label>
             <div class="select-wrap"><select id="zone" name="zone">
-              <option value="pentas">Pentas</option><option value="lobi">Lobi</option><option value="laman">Laman</option><option value="dewan">Dewan</option>
+              <option value="pentas">Stage</option><option value="lobi">Lobby</option><option value="laman">Courtyard</option><option value="dewan">Hall</option>
             </select></div>
           </div>
         </div>
         <button class="button button-dark" id="upload" type="submit">Upload JPG</button>
-        <button class="button button-outline" id="retry" type="button" hidden>Cuba semula yang gagal</button>
-        <button class="button button-outline" id="pause-batch" type="button" hidden>Jeda selepas fail ini</button>
-        <button class="button button-outline" id="resume-batch" type="button" hidden>Sambung fail menunggu</button>
+        <button class="button button-outline" id="retry" type="button" hidden>Retry failed</button>
+        <button class="button button-outline" id="pause-batch" type="button" hidden>Pause after current file</button>
+        <button class="button button-outline" id="resume-batch" type="button" hidden>Resume queued files</button>
       </div>
     </form>
     <section class="gallery-section" aria-labelledby="batch-title">
-      <h2 id="batch-title">Status batch</h2>
-      <p id="batch-status" class="result-summary" role="status">Belum ada batch dipilih.</p>
+      <h2 id="batch-title">Batch status</h2>
+      <p id="batch-status" class="result-summary" role="status">No batch selected.</p>
       <p id="batch-message" role="status"></p>
       <progress id="batch-progress" aria-label="Progress upload" value="0" max="1" hidden></progress>
       <ol id="batch-list" class="batch-list"></ol>
     </section>
-    </div><section class="gallery-section" id="manage" hidden>
-      <h2>Urus galeri</h2>
-      <div class="publish-settings">
-        <label><input type="checkbox" id="auto-publish" disabled> Auto-publish gambar baharu</label>
-        <p>Apabila dihidupkan, gambar baharu terus muncul dalam galeri tetamu. Gambar yang sudah ditahan kekal untuk semakan.</p>
-        <p id="auto-publish-status" role="status"></p>
-      </div>
-      <div class="manage-controls publish-bar"><span id="selection-count" aria-live="polite">0 dipilih</span><button class="button button-dark" data-action="publish">Terbitkan pilihan</button><button data-action="hold">Tahan pilihan</button><p role="status" aria-live="polite" id="manage-message"></p></div>
+    </div></section><section class="gallery-section" id="manage" hidden>
+      <h2>Review & publish</h2>
+      <div class="manage-controls publish-bar"><span id="selection-count" aria-live="polite">0 selected</span><button class="button button-dark" data-action="publish">Publish selected</button><button data-action="hold">Hold selected</button><button data-action="delete" class="danger">Delete selected</button><p role="status" aria-live="polite" id="manage-message"></p></div>
       <div class="manage-controls">
-        <input id="mq" type="search" placeholder="Cari kod foto" aria-label="Kod foto">
-        <select id="review" aria-label="Paparan"><option value="">Semua gambar</option><option value="held">Ditahan</option><option value="flagged">Ditanda culling</option></select>
-        <select id="photographer-filter" aria-label="Jurugambar"><option value="">Semua jurugambar</option></select><button id="reload">Cari / muat semula</button>
+        <input id="mq" type="search" placeholder="Search photo code" aria-label="Photo code">
+        <select id="review" aria-label="View"><option value="">All photos</option><option value="held">Held</option><option value="flagged">Flagged</option></select>
+        <select id="photographer-filter" aria-label="Photographer"><option value="">All photographers</option></select><button id="reload">Refresh list</button>
       </div>
       <p id="ai-status"></p>
-      <label><input type="checkbox" id="all-page"> Pilih semua di halaman ini</label>
+      <label><input type="checkbox" id="all-page"> Select all on this page</label>
       <div id="manage-list"></div>
-      <div class="manage-controls"><button id="prev-page">Sebelum</button><span id="page-info"></span><button id="next-page">Seterusnya</button></div>
-      <details><summary>Edit metadata pilihan</summary><div class="manage-controls">
-        <label>Kod utama baharu <input id="edit-prefix" maxlength="12"></label>
-        <label>Sesi <select id="edit-session"><option value="">Kekal</option><option>pagi</option><option>petang</option></select></label>
-        <label>Zon <select id="edit-zone"><option value="">Kekal</option><option>pentas</option><option>lobi</option><option>laman</option><option>dewan</option></select></label>
-        <label>Waktu baharu <input type="datetime-local" id="edit-captured"></label>
-        <button data-action="edit">Semak perubahan</button></div></details>
-      <div class="manage-controls"><button data-action="delete">Padam pilihan</button></div>
+      <div class="manage-controls"><button id="prev-page">Previous</button><span id="page-info"></span><button id="next-page">Next</button></div>
+      <details><summary>Edit selected metadata</summary><div class="manage-controls">
+        <label>New photo prefix <input id="edit-prefix" maxlength="12"></label>
+        <label>Session <select id="edit-session"><option value="">Keep</option><option value="pagi">Morning</option><option value="petang">Afternoon</option></select></label>
+        <label>Zone <select id="edit-zone"><option value="">Keep</option><option value="pentas">Stage</option><option value="lobi">Lobby</option><option value="laman">Courtyard</option><option value="dewan">Hall</option></select></label>
+        <label>New time <input type="datetime-local" id="edit-captured"></label>
+        <button data-action="edit">Preview changes</button></div></details>
       
-      <dialog id="compare"><h2>Semak retouch</h2><div class="comparison"><figure><figcaption>Asal</figcaption><img id="before" alt="Gambar asal"></figure><figure><figcaption>Retouch</figcaption><img id="after" alt="Gambar retouch"></figure></div>
-        <div class="manage-controls"><button id="use-original">Guna asal</button><button id="use-retouch">Guna retouch</button><button id="close-compare">Tutup</button></div></dialog>
+      
+      <dialog id="compare"><h2>Review retouch</h2><div class="comparison"><figure><figcaption>Original</figcaption><img id="before" alt="Original photo"></figure><figure><figcaption>Retouch</figcaption><img id="after" alt="Retouched photo"></figure></div>
+        <div class="manage-controls"><button id="use-original">Use original</button><button id="use-retouch">Use retouch</button><button id="close-compare">Close</button></div></dialog>
     </section>
-    </div>
-  </main>
-  <script src="./manage.js"></script>
-</body>
-</html>
+<section id="event-settings" hidden><h2>Event settings</h2><section class="box"><h2>Publishing</h2>      <div class="publish-settings">
+        <label><input type="checkbox" id="auto-publish" disabled> Auto-publish operator and crew photos</label>
+        <p>Applies to new imports and photographer transfers. Guest submissions always go to review. Previously held photos stay in review.</p>
+        <p id="auto-publish-status" role="status"></p>
+      </div>
+</section><section class="box"><h2>Photo zones</h2><p>Choose shooting locations for this event. Removing a zone keeps the label on existing photos.</p><div id="zones-list"></div><form id="zone-form"><label>New zone <input name="label" maxlength="40" required></label><button>Add zone</button></form><output id="zone-note"></output></section><section class="box"><h2>Guest gallery banner</h2><p>These three lines appear over the cover photo on your guests’ phones.</p><form id="banner-form"><label>Small label above the title<input name="eyebrow" placeholder="Live event collection" maxlength="64"></label><label>Gallery title<input name="heading" placeholder="Event name" maxlength="80"></label><label>Caption beneath the title<input name="caption" placeholder="Official photos" maxlength="100"></label><h3>Linked selfie search</h3><p>Leave blank to search only this event. To search several events on this laptop, enter the same group name in each event.</p><label>Search group<input name="group" maxlength="80" placeholder="e.g. Convocation weekend"></label><button>Save settings</button><output></output></form></section></section></main><dialog id="decision"><h2 id="decision-title"></h2><p id="decision-text"></p><form method="dialog"><button value="cancel" autofocus>Cancel</button><button value="yes">Confirm</button></form></dialog>  <dialog id="operator-qr" aria-labelledby="qr-heading">
+    <div class="qrpass guest"><small><img width="23" src="./assets/mark.svg" alt=""> GUEST / GALLERY</small><h2 id="qr-heading">Guest gallery pass</h2>
+    <p id="qr-event-name">This event</p>
+    <label>Access <select id="pass-mode"><option value="lan">Event Wi-Fi</option><option value="public">Internet</option></select></label><img class="code" id="qr-display" src="./lan-qr.svg" width="320" height="320" style="display:block;max-width:100%;height:auto" alt="Guest gallery QR">
+    <p id="qr-event-status"></p>
+    <p id="qr-lan-fallback" hidden>Event Wi-Fi link <a id="qr-lan-link" target="_blank" rel="noopener"></a></p>
+    <form method="dialog"><a class="button button-outline" id="download-qr" href="./operator-qr.png?lan" download="QR-Event.png">Download QR as PNG</a>
+      <button class="button button-dark">Close</button></form>
+  </div></dialog>
+    <dialog id="phone-dialog">
+      <div class="qrpass crew"><small><img width="23" src="./assets/mark.svg" alt=""> CREW / PAIRING</small><h2>Photographer pass</h2><p id="phone-status"></p>
+      <img class="code" id="phone-qr" width="320" style="max-width:100%" alt="Photographer pass">
+      <input id="crew-link" readonly aria-label="Crew pairing link"><button id="copy-crew">Copy link</button> <form method="dialog"><button class="button">Close</button></form>
+    </div></dialog>
+<script src="./manage.js"></script></body></html>

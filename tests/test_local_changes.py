@@ -28,17 +28,19 @@ class LocalOperatorChanges(unittest.TestCase):
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(server.origin + "/admin.html")
-            expect(page.locator("#connection-status")).to_contain_text("Mod Wi-Fi setempat")
-            page.get_by_text("Panduan mula", exact=True).click()
+            expect(page.locator("#connection-status")).to_contain_text("Local Wi-Fi")
+            page.locator("#tab-connection").click()
+            page.get_by_text("Quick start", exact=True).click()
             expect(page.locator("#setup-ai-status")).to_contain_text("Setup-AI.bat")
             server.ai = object()
             page.locator("#check-connection").click()
-            expect(page.locator("#setup-ai-status")).to_contain_text("AI lokal aktif")
+            expect(page.locator("#setup-ai-status")).to_contain_text("On-device AI ready")
 
+            page.locator("#tab-overview").click()
             page.locator("#show-event-qr").click()
             expect(page.locator("#qr-event-name")).to_have_text(server.event_name)
             expect(page.get_by_text("Event Utama", exact=True)).to_have_count(0)
-            expect(page.locator("#qr-display")).to_have_attribute("src", "./event-qr.svg")
+            expect(page.locator("#qr-display")).to_have_attribute("src", "./lan-qr.svg")
             with page.expect_download() as download:
                 page.locator("#download-qr").click()
             self.assertEqual(download.value.suggested_filename, "QR-Event UTHM.png")
@@ -46,7 +48,8 @@ class LocalOperatorChanges(unittest.TestCase):
             image = cv2.imdecode(png, cv2.IMREAD_GRAYSCALE)
             decoded, _, _ = cv2.QRCodeDetector().detectAndDecode(cv2.resize(image, (420, 420), interpolation=cv2.INTER_NEAREST))
             self.assertEqual(decoded, server.origin + "/?via=qr")
-            page.locator("#operator-qr").get_by_role("button", name="Tutup").click()
+            page.locator("#operator-qr").get_by_role("button", name="Close").click()
+            page.locator("#tab-connection").click()
 
             server.public_url = server.origin + "/e/event-uthm/"
             server.event_qr = qr_svg(server.public_url)
@@ -56,24 +59,27 @@ class LocalOperatorChanges(unittest.TestCase):
             expect(page.locator("#public-preview")).to_be_visible()
             server.gateway_state = "reconnecting"
             page.locator("#check-connection").click()
-            expect(page.locator("#connection-status")).to_contain_text("Gateway terputus")
+            expect(page.locator("#connection-status")).to_contain_text("Gateway reconnecting")
             expect(page.locator("#public-preview")).to_be_hidden()
+            page.locator("#tab-overview").click()
             page.locator("#show-event-qr").click()
             expect(page.locator("#qr-lan-link")).to_have_attribute("href", server.origin + "/")
             expect(page.locator("#qr-lan-link")).to_be_visible()
-            page.locator("#operator-qr").get_by_role("button", name="Tutup").click()
+            page.locator("#operator-qr").get_by_role("button", name="Close").click()
+            page.locator("#tab-connection").click()
 
             def reject_status(route):
                 route.abort()
 
             page.route("**/api/operator/workspace", reject_status)
             page.locator("#check-connection").click()
-            expect(page.locator("#connection-status")).to_contain_text("Server laptop tidak dapat dicapai")
+            expect(page.locator("#connection-status")).to_contain_text("Host unreachable")
             page.unroute("**/api/operator/workspace", reject_status)
             page.locator("#check-connection").click()
-            expect(page.locator("#connection-status")).to_contain_text("Server laptop aktif")
+            expect(page.locator("#connection-status")).to_contain_text("Host online")
 
-            page.get_by_label("Bulk dari folder").check()
+            page.locator("#tab-upload").click()
+            page.get_by_label("Import folder").check()
             page.locator("#folder").set_input_files(folder)
             page.locator("#fallback").fill("2026-11-29T10:00")
             failed_requests = []
@@ -84,14 +90,14 @@ class LocalOperatorChanges(unittest.TestCase):
 
             page.route("**/api/import", disconnect)
             page.locator("#upload").click()
-            expect(page.locator("#batch-message")).to_contain_text("Batch dijeda", timeout=12000)
-            expect(page.locator("#batch-status")).to_contain_text("1 gagal")
-            expect(page.locator("#batch-status")).to_contain_text("2 menunggu")
+            expect(page.locator("#batch-message")).to_contain_text("Batch paused", timeout=12000)
+            expect(page.locator("#batch-status")).to_contain_text("1 failed")
+            expect(page.locator("#batch-status")).to_contain_text("2 waiting")
             self.assertEqual(len(failed_requests), 3)
             page.unroute("**/api/import", disconnect)
             page.locator("#retry").click()
-            expect(page.locator("#batch-status")).to_contain_text("1 ditahan")
-            expect(page.locator("#batch-status")).to_contain_text("0 gagal")
+            expect(page.locator("#batch-status")).to_contain_text("1 held")
+            expect(page.locator("#batch-status")).to_contain_text("0 failed")
 
             def pause_while_uploading(route):
                 page.locator("#pause-batch").click()
@@ -99,11 +105,11 @@ class LocalOperatorChanges(unittest.TestCase):
 
             page.route("**/api/import", pause_while_uploading, times=1)
             page.locator("#resume-batch").click()
-            expect(page.locator("#batch-message")).to_contain_text("Batch dijeda")
-            expect(page.locator("#batch-status")).to_contain_text("1 menunggu")
+            expect(page.locator("#batch-message")).to_contain_text("Batch paused")
+            expect(page.locator("#batch-status")).to_contain_text("1 waiting")
             page.locator("#resume-batch").click()
-            expect(page.locator("#batch-status")).to_contain_text("3/3 diproses")
-            expect(page.locator("#batch-status")).to_contain_text("3 ditahan")
+            expect(page.locator("#batch-status")).to_contain_text("3/3 processed")
+            expect(page.locator("#batch-status")).to_contain_text("3 held")
             self.assertEqual(server.photos.search({}, operator=True)["total"], 3)
             self.assertEqual(errors, [])
             browser.close()

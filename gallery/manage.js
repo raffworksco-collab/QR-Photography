@@ -1,5 +1,6 @@
 (() => {
   const el = id => document.getElementById(id);
+  const labels = {pagi:"Morning",petang:"Afternoon",pentas:"Stage",lobi:"Lobby",laman:"Courtyard",dewan:"Hall",siap:"ready",gagal:"failed"};
   function updateEventQRName(name) {
     const filename = name.replace(/[<>:"/\\|?*]/g, "-");
     setText("qr-event-name", name);
@@ -22,18 +23,29 @@
     try {
       const data = await post({action:"auto_publish",enabled});
       autoPublish.checked = data.auto_publish;
-      status.textContent = data.auto_publish ? "Auto-publish dihidupkan." : "Gambar baharu akan ditahan untuk semakan.";
+      status.textContent = data.auto_publish ? "Auto-publish enabled." : "New imports will wait for review.";
     } catch (err) {
-      status.textContent = "Tetapan belum disahkan. Muat semula untuk semak.";
-      return;
+      autoPublish.checked = !enabled;
+      status.textContent = "Save failed. Check the connection and try again.";
     } finally {
       savingAutoPublish = false;
     }
     autoPublish.disabled = false;
   };
+  el("banner-form").onsubmit = async event => {
+    event.preventDefault(); const form=event.currentTarget, output=form.querySelector("output");
+    try {await post({action:"banner",...Object.fromEntries(new FormData(form))});output.textContent="Settings saved.";}
+    catch(error){output.textContent=error.message;}
+  };
+  el("pass-mode").onchange = () => {
+    const lan = el("pass-mode").value === "lan";
+    el("qr-display").src = lan ? "./lan-qr.svg" : "./event-qr.svg";
+    el("download-qr").href = "./operator-qr.png" + (lan ? "?lan":"");
+    updateWorkspace();
+  };
   let page = 1, compareId, revision = 0;
   const selections = () => [...el("manage-list").querySelectorAll("input:checked")].map(x => Number(x.value));
-  const countSelection = () => {el("selection-count").textContent = selections().length + " dipilih";};
+  const countSelection = () => {el("selection-count").textContent = selections().length + " selected";};
   el("manage-list").addEventListener("change",countSelection);
   async function post(data) {
     const r = await fetch("./api/manage", {method:"POST",headers:{"X-QR-Upload":"1","Content-Type":"application/json"},body:JSON.stringify(data)});
@@ -41,17 +53,42 @@
     if (!r.ok) throw Error(result.error);
     return result;
   }
+  function updateZones(zones) {
+    for (const id of ["zone","edit-zone"]) {
+      const select=el(id), previous=select.value;
+      select.replaceChildren(...(id==="edit-zone"?[new Option("Keep","")]:[]),
+        ...Object.entries(zones).map(([key,label])=>new Option(label,key)));
+      if ([...select.options].some(option=>option.value===previous)) select.value=previous;
+    }
+    el("zones-list").replaceChildren(...Object.entries(zones).map(([key,label])=>{
+      const row=document.createElement("div"), remove=document.createElement("button");
+      row.append(document.createTextNode(label+"　"));remove.textContent="Remove";row.append(remove);
+      remove.onclick=async()=>{try{updateZones(await post({action:"zone",remove:key}));el("zone-note").textContent="Zone removed.";}catch(e){el("zone-note").textContent=e.message;}};
+      return row;
+    }));
+  }
+  el("zone-form").onsubmit=async e=>{
+    e.preventDefault();const form=e.currentTarget;
+    try{updateZones(await post({action:"zone",label:form.elements.label.value}));form.reset();el("zone-note").textContent="Zone saved.";}
+    catch(err){el("zone-note").textContent=err.message;}
+  };
   async function refresh() {
     const current = ++revision;
     const params = new URLSearchParams({page,q:el("mq").value,review:el("review").value,photographer:el("photographer-filter").value});
     const r = await fetch("./api/operator?" + params);
-    if (!r.ok) throw Error("Senarai gagal dimuatkan.");
+    if (!r.ok) throw Error("Could not load photos.");
     const data = await r.json();
     if (current !== revision) return;
     if (!savingAutoPublish) {
       autoPublish.checked = data.auto_publish === true;
       autoPublish.disabled = false;
     }
+    const banner = el("banner-form");
+    if (!banner.dataset.loaded) {
+      for (const key of ["heading","eyebrow","caption","group"]) banner.elements[key].value = data.banner?.[key] || "";
+      banner.dataset.loaded = "yes";
+    }
+    Object.assign(labels,data.zones);updateZones(data.active_zones);
     page = data.page;
     if (data.event_name) {
       el("event-name").textContent = data.event_name;
@@ -60,11 +97,11 @@
     const filter = el("photographer-filter");
     const selected = filter.value;
     const names = data.photographers || [];
-    filter.replaceChildren(new Option("Semua jurugambar",""), ...names.map(name => new Option(name,name)));
+    filter.replaceChildren(new Option("All photographers",""), ...names.map(name => new Option(name,name)));
     filter.value = names.includes(selected) ? selected : "";
     el("all-page").checked = false;
-    el("ai-status").textContent = data.ai ? "AI lokal aktif" : "AI belum aktif · Jalankan Setup-AI.bat kemudian restart server.";
-    el("page-info").textContent = "Halaman " + page + " · " + data.total + " gambar";
+    el("ai-status").textContent = data.ai ? "On-device AI ready" : "AI unavailable. Run Setup-AI.bat and restart the server.";
+    el("page-info").textContent = "Page " + page + " · " + data.total + " photos";
     el("prev-page").disabled = page === 1;
     el("next-page").disabled = page * 24 >= data.total;
     el("manage-list").replaceChildren(...data.photos.map(photo => {
@@ -72,12 +109,12 @@
       check.type = "checkbox"; check.value = photo.number; check.setAttribute("aria-label",photo.code);
       const image = new Image(); image.loading = "lazy"; image.alt = ""; image.src = "./operator-media/"+photo.number+"/thumb.jpg";
       const detail = document.createElement("span");
-      detail.textContent = [photo.code,photo.photographer,photo.session,photo.zone,photo.captured.replace("T"," "),photo.visible ? "Live":"Ditahan",photo.retouched ? "Retouch":"Asal","AI "+photo.analysis,photo.flags].filter(Boolean).join(" · ");
-      const button = document.createElement("button"); button.textContent = "Semak retouch"; button.disabled = !data.ai;
+      detail.textContent = [photo.code,photo.photographer,labels[photo.session],labels[photo.zone],photo.captured.replace("T"," "),photo.visible ? "Live":"Held",photo.retouched ? "Retouch":"Original","AI "+(labels[photo.analysis] || photo.analysis),(photo.flags || "").replace("Semak mata","Check eyes").replace("Mungkin kabur","Possibly blurred")].filter(Boolean).join(" · ");
+      const button = document.createElement("button"); button.textContent = "Review retouch"; button.disabled = !data.ai;
       button.onclick = safely(async () => {
         button.disabled = true;
         try {
-          msg.textContent = "Menjana retouch…";
+          msg.textContent = "Generating retouch…";
           await post({action:"generate",number:photo.number});
           compareId = photo.number;
           for (const [id,v] of [["before","original"],["after","retouch"]]) el(id).src = "./operator-media/"+compareId+"/preview.jpg?version="+v;
@@ -98,58 +135,71 @@
   };
   document.querySelectorAll("[data-action]").forEach(b => b.onclick = safely(async () => {
     const ids = selections(), action = b.dataset.action;
-    if (!ids.length) throw Error("Pilih gambar dahulu.");
+    if (!ids.length) throw Error("Select photos first.");
     const data = {action,ids};
     if (action==="edit") {
       for (const name of ["prefix","session","zone","captured"]) data[name]=el("edit-"+name).value;
       data.codes = (await post({...data,action:"preview"})).codes;
-      if (!confirm("Simpan perubahan untuk "+ids.length+" gambar?\n"+data.codes.join(", "))) return;
+      if (!await deskConfirm("Save changes for "+ids.length+" photos?\n"+data.codes.join(", "))) return;
     }
-    if (action==="delete" && !confirm("Padam "+ids.length+" gambar, salinan galeri dan indeks wajahnya?")) return;
+    if (action==="delete" && !await deskConfirm("Delete "+ids.length+" photos, their gallery copies and face indexes?")) return;
     if (action === "publish") {
       const labels = new Map([...el("manage-list").querySelectorAll("input:checked")].map(input => [input.value,input.getAttribute("aria-label")]));
       b.disabled = true;
-      msg.textContent = "Sedang menerbitkan " + ids.length + " gambar…";
+      msg.textContent = "Publishing " + ids.length + " photos…";
       try {
         const result = await post(data);
         const failed = Object.entries(result.failures);
-        msg.textContent = result.codes.length + " daripada " + ids.length + " gambar berjaya diterbitkan." +
+        msg.textContent = result.codes.length + " of " + ids.length + " photos published." +
           (result.codes.length ? " Live · " + result.codes.join(", ") : "") +
           failed.map(([id,reason]) => " " + labels.get(id) + " · " + reason).join("");
         try {
           await refresh();
           el("manage-list").querySelectorAll("input").forEach(input => input.checked = Object.hasOwn(result.failures,input.value));
           countSelection();
-        } catch {msg.textContent += " Senarai belum dimuat semula.";}
+        } catch {msg.textContent += " Refresh the photo list.";}
       } catch (err) {
-        msg.textContent = "Keputusan publish belum disahkan. " + err.message + " Semak senarai atau cuba lagi.";
+        msg.textContent = "Publish unconfirmed. " + err.message + " Refresh or retry.";
       } finally {b.disabled = false;}
       return;
     }
-    await post(data); msg.textContent = "Dikemaskini · "+ids.length+" gambar"; await refresh();
+    await post(data); msg.textContent = "Updated · "+ids.length+" photos"; await refresh();
   }));
   for (const action of ["original","retouch"]) el("use-"+action).onclick = safely(async () => {
     await post({action,ids:[compareId]}); el("compare").close();await refresh();
   });
   el("close-compare").onclick = () => el("compare").close();
-  for (const [id, review] of [["tab-upload",false],["tab-review",true]]) {
-    el(id).onclick = () => {
-      el("manage").hidden = !review;
-      el("upload-panel").hidden = review;
-      el("upload-content").hidden = review;
-      for (const tab of ["tab-upload","tab-review"]) {
-        el(tab).setAttribute("aria-pressed",String(tab === id));
-        el(tab).className = "button " + (tab === id ? "button-dark" : "button-outline");
-      }
-      if (review) safely(refresh)();
-    };
+  const views = {"settings":"event-settings","tab-overview":"overview","tab-upload":"upload-panel","tab-review":"manage","tab-connection":"connection"};
+  async function overview() {
+    const response=await fetch("./api/operator?page=1");
+    if (!response.ok) throw Error("Collection unavailable");
+    const data=await response.json();
+    el("collection-count").textContent=data.total+" studio photo"+(data.total===1?"":"s");
+    el("recent").replaceChildren(...data.photos.slice(0,3).map(photo=>{
+      const row=document.createElement("article"), image=new Image(), title=document.createElement("b"), state=document.createElement("span");
+      image.className="thumb"; image.src="./operator-media/"+photo.number+"/thumb.jpg";
+      title.textContent=photo.code; state.textContent=photo.visible?"● Published":"○ In review";
+      row.append(image,title,state);return row;
+    }));
+    if(!data.total) el("recent").textContent="Imported photos and guest submissions will appear here.";
   }
+  for (const [id,view] of Object.entries(views)) el(id).onclick=()=>{
+    for(const [tab,panel] of Object.entries(views)){
+      el(panel).hidden=tab!==id;el(tab).setAttribute("aria-current",String(tab===id));
+    }
+    if(view==="overview")overview().catch(()=>el("recent").textContent="Could not load the collection. Reopen Overview to retry.");
+    if(view==="manage")safely(refresh)();
+  };
+  document.querySelectorAll("[data-open]").forEach(button=>button.onclick=()=>el(button.dataset.open).click());
+
+  el("tab-overview").click();
   const themeButton = el("theme-toggle");
   function applyTheme(theme) {
     const dark = theme === "dark";
+    document.documentElement.dataset.tone=dark?"dark":"light";
     document.body.dataset.theme = dark ? "dark" : "light";
     themeButton.setAttribute("aria-pressed", String(dark));
-    themeButton.textContent = dark ? "Tema Cerah" : "Tema Gelap";
+    themeButton.setAttribute("aria-checked",String(dark));
   }
   applyTheme(localStorage.getItem("qr-operator-theme"));
   function setText(id, text) {
@@ -157,33 +207,34 @@
   }
   async function workspace() {
     const response = await fetch("./api/operator/workspace", {signal: AbortSignal.timeout(4000)});
-    if (!response.ok) throw Error("Status server tidak tersedia.");
+    if (!response.ok) throw Error("Server status unavailable.");
     const {events, theme, event_name, gateway, lan_url, public_url, ai} = await response.json();
     if (event_name) {
       setText("event-name", event_name);
       updateEventQRName(event_name);
     }
     const gatewayLabel = {
-      online: "Gateway tersambung · Galeri internet aktif",
-      connecting: "Gateway sedang menyambung",
-      reconnecting: "Gateway terputus · Sedang cuba sambung semula",
-      lan: "Mod Wi-Fi setempat"
+      online: "Gateway online",
+      connecting: "Gateway connecting",
+      reconnecting: "Gateway reconnecting",
+      lan: "Local Wi-Fi"
     };
-    setText("connection-status", "Server laptop aktif · " + gatewayLabel[gateway]);
+    setText("desk-status","●　Event online");
+    setText("connection-status", "Host online · " + gatewayLabel[gateway]);
     setText("connection-help", gateway === "reconnecting"
-      ? "Semak internet laptop. Sementara menunggu, buka pautan Wi-Fi pada telefon yang menggunakan rangkaian sama."
-      : "Uji pautan Wi-Fi dari telefon pada rangkaian sama. Jika gagal, semak rangkaian, IP laptop dan Windows Firewall.");
-    setText("qr-event-status", !public_url ? "Imbas pada Wi-Fi yang sama dengan laptop event."
-      : gateway === "online" ? "Pautan internet untuk event ini aktif."
-      : "Pautan internet belum tersedia. Guna pautan galeri Wi-Fi sementara menunggu.");
+      ? "Check the host connection or open the Wi-Fi link on the same network."
+      : "Open the Wi-Fi link from a phone on the same network.");
+    setText("qr-event-status", el("pass-mode").value === "lan" || !public_url ? "Scan from the same Wi-Fi as the event laptop."
+      : gateway === "online" ? "Guests can use mobile data or any Wi-Fi. Keep the event laptop online."
+      : "Internet pass offline. Select Event Wi-Fi.");
     el("guest-preview").href = lan_url;
     el("qr-lan-fallback").hidden = !public_url || gateway === "online";
     el("qr-lan-link").href = lan_url;
     setText("qr-lan-link", lan_url);
     el("public-preview").hidden = gateway !== "online";
     if (public_url) el("public-preview").href = public_url;
-    setText("setup-ai-status", ai ? "AI lokal aktif. Carian selfie dan retouch tersedia."
-      : "AI belum aktif. Jika guna Start-Local.bat, jalankan Setup-AI.bat dengan Python 3.12 x64 dan internet, kemudian buka semula event.");
+    setText("setup-ai-status", ai ? "On-device AI ready. Selfie search and retouch are available."
+      : "AI unavailable. Run Setup-AI.bat and reopen the event.");
     if (events.length) applyTheme(theme);
     const list = el("active-events");
     const key = JSON.stringify(events);
@@ -218,9 +269,10 @@
     try {
       await workspace();
     } catch {
-      setText("connection-status", "Server laptop tidak dapat dicapai");
-      setText("connection-help", "Buka semula panel event dari app Windows atau jalankan semula Start-Local.bat. Semak IP jika Wi-Fi bertukar.");
-      setText("qr-event-status", "Sambungan event tidak dapat disahkan.");
+      setText("desk-status","○　Host unreachable");
+      setText("connection-status", "Host unreachable");
+      setText("connection-help", "Reopen the event desk and check the host Wi-Fi address.");
+      setText("qr-event-status", "Event connection unconfirmed.");
       el("public-preview").hidden = true;
     } finally {
       checking = false;
