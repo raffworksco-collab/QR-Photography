@@ -228,6 +228,9 @@ class EventDesk:
         hwnd=ctypes.windll.user32.GetParent(window.winfo_id())
         enabled=ctypes.c_int(int(self.dark))
         ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd,20,ctypes.byref(enabled),4)
+        for attribute,color in ((35,0x0027281c if self.dark else 0x00e5eaeb),(36,0x00f1f4ee if self.dark else 0x00252c19)):
+            value=ctypes.c_uint32(color)
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd,attribute,ctypes.byref(value),4)
         window.iconbitmap(str(GALLERY/"assets"/"mark.ico"))
 
     def sheet(self,title,description):

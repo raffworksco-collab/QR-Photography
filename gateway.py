@@ -29,7 +29,7 @@ class Host:
 async def health(req):
     event = req.match_info.get("event") or req.query.get("event")
     online = event in HOSTS if event else bool(HOSTS)
-    return web.json_response({"version":"0.1.11","gateway":"online","gallery":"online" if online else "offline"},
+    return web.json_response({"version":"0.1.11","revision":os.environ.get("RENDER_GIT_COMMIT","local")[:8],"gateway":"online","gallery":"online" if online else "offline"},
                              headers={"Cache-Control":"no-store"})
 
 
