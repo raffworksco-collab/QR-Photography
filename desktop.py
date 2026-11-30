@@ -73,6 +73,7 @@ class EventDesk:
             icon = GALLERY / "assets" / "mark.ico"
             if icon.is_file():
                 self.root.iconbitmap(str(icon))
+                self.root.bind("<Map>", self.apply_launcher_icon, add="+")
         self.root.configure(bg="#eff4f0")
         self.path = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "QRPhotography" / "events.json"
         if self.path.exists():
@@ -413,16 +414,39 @@ class EventDesk:
         except Exception as error:
             self.status.set(str(error))
 
+    def set_window_icon(self, hwnd):
+        import ctypes
+        from ctypes import wintypes
+
+        user = ctypes.windll.user32
+        user.SendMessageW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+        user.SendMessageW.restype = ctypes.c_ssize_t
+        user.LoadImageW.argtypes = (wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT, ctypes.c_int, ctypes.c_int, wintypes.UINT)
+        user.LoadImageW.restype = wintypes.HANDLE
+        if not getattr(self, "window_icon", None):
+            icon = GALLERY / "assets" / "mark.ico"
+            self.window_icon = user.LoadImageW(None, str(icon), 1, 32, 32, 0x10)
+        if self.window_icon:
+            for size in (0, 1):
+                user.SendMessageW(hwnd, 0x80, size, self.window_icon)
+
+    def apply_launcher_icon(self, event):
+        if event.widget != self.root:
+            return
+        import ctypes
+        from ctypes import wintypes
+
+        get_parent = ctypes.windll.user32.GetParent
+        get_parent.argtypes = (wintypes.HWND,)
+        get_parent.restype = wintypes.HWND
+        hwnd = get_parent(self.root.winfo_id())
+        if hwnd:
+            self.set_window_icon(hwnd)
+
     def apply_desk_icon(self,name):
         import ctypes
         from ctypes import wintypes
         user=ctypes.windll.user32
-        user.SendMessageW.argtypes=(wintypes.HWND,wintypes.UINT,wintypes.WPARAM,wintypes.LPARAM)
-        user.LoadImageW.argtypes=(wintypes.HINSTANCE,wintypes.LPCWSTR,wintypes.UINT,ctypes.c_int,ctypes.c_int,wintypes.UINT)
-        user.LoadImageW.restype=wintypes.HANDLE
-        if not getattr(self,"desk_icon",None):
-            self.desk_icon=user.LoadImageW(None,str(GALLERY/"assets"/"mark.ico"),1,32,32,0x10)
-        if not self.desk_icon:return
         def find(attempt):
             found=False
             @ctypes.WINFUNCTYPE(wintypes.BOOL,wintypes.HWND,wintypes.LPARAM)
@@ -432,7 +456,7 @@ class EventDesk:
                 user.GetWindowTextW(hwnd,title,512);user.GetClassNameW(hwnd,cls,100)
                 if cls.value=="Chrome_WidgetWin_1" and title.value.startswith(name+" · QR Photography"):
                     user.ShowWindow(hwnd,3)
-                    for size in (0,1):user.SendMessageW(hwnd,0x80,size,self.desk_icon)
+                    self.set_window_icon(hwnd)
                     found=True
                 return True
             user.EnumWindows(examine,0)
